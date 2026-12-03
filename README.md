@@ -1,124 +1,186 @@
 # 💼 Career Hub
-docs/images/career-hub-hero.png
-> Persönliches Bewerbungsmanagement mit Django, PostgreSQL, Tailwind CSS und einem modularen Mail-Import.
 
-## 🚀 Überblick
+![Career Hub – persönliches Bewerbungsmanagement](docs/images/career-hub-hero.png)
 
-Career Hub bündelt den Bewerbungsprozess in einer lokalen Webanwendung:
+> Persönliches Bewerbungsmanagement mit Django, PostgreSQL, Tailwind CSS und einer Gmail-basierten Import-Pipeline für Stellenangebote.
 
-- 📊 Dashboard mit Kennzahlen
-- 💼 Stellenangebote mit Suche, Filtern, Detailseite und Status
-- 📝 Bewerbungen mit Lebenslauf- und Anschreiben-Zuordnung
-- 📄 Dokumentverwaltung für DOCX-Dateien
-- 🎓 Zertifikatsverwaltung für PDF-Dateien und Credential-Metadaten
-- ✉️ Mail-Parser zur Erkennung und Klassifizierung von Stellenangeboten
-- 🧪 automatisierte Django-Tests
+## 🚀 Aktueller Fokus
+
+Career Hub verwaltet Stellenangebote, Bewerbungen, Bewerbungsdokumente und Zertifikate. Die Mail-Integration wird für v0.1 bewusst auf zwei Eingangswege reduziert:
+
+1. **XING-Jobnewsletter im Gmail-Konto** → Gmail-Label `CareerHub/Newsletter/XING`
+2. **Einzelne WEB.DE-Stellenmails** → manuell an Googlemail weiterleiten → Gmail-Label `CareerHub/Jobs`
+
+Eine direkte Live/Outlook-Anbindung ist für v0.1 nicht erforderlich.
+
+## 🧭 Mail-Architektur v0.1
+
+```text
+XING Newsletter ───────────────► Gmail
+                                  │
+                                  └─ CareerHub/Newsletter/XING
+                                             │
+                                             ▼
+                                      XING Newsletter Parser
+                                             │
+WEB.DE ─► manuelle Auswahl ─► Weiterleitung an Googlemail
+                                             │
+                                             └─ CareerHub/Jobs
+                                                        │
+                                                        ▼
+                                               Generic Mail Parser
+                                                        │
+                                      ┌─────────────────┘
+                                      ▼
+                                  Classifier
+                                      │
+                                      ▼
+                                   Importer
+                                      │
+                           Message-ID-Duplikatschutz
+                                      │
+                                      ▼
+                                   JobOffer
+                                      │
+                                      ▼
+                                  PostgreSQL
+```
+
+## 🏷️ Gmail-Labels
+
+```text
+CareerHub/
+├── Jobs
+└── Newsletter/
+    └── XING
+```
+
+### `CareerHub/Jobs`
+
+Manuell freigegebene Einzelstellen. Für v0.1 werden insbesondere interessante Stellenmails aus WEB.DE manuell an das Googlemail-Konto weitergeleitet und anschließend diesem Label zugeordnet.
+
+### `CareerHub/Newsletter/XING`
+
+XING-Jobnewsletter. Der bestätigte Absender für den aktuellen Gmail-Filter ist:
+
+```text
+jobs@mail.xing.com
+```
+
+Gmail-Suchregel:
+
+```text
+from:jobs@mail.xing.com
+```
+
+Filteraktion:
+
+```text
+Label anwenden → CareerHub/Newsletter/XING
+```
+
+## ⚙️ Konfigurierbare Newsletter-Anbieter
+
+Newsletter-Anbieter sollen zentral konfigurierbar bleiben. Jeder Anbieter gehört genau zu **einem** Mail-Provider.
+
+Für v0.1 wird zunächst XING über Gmail verwendet. Weitere Anbieter wie LinkedIn, Jobware oder Indeed werden erst ergänzt, wenn deren echte Absender und gewünschter Provider bestätigt sind.
+
+Konzeptionell:
+
+```text
+NewsletterProvider
+├── key
+├── name
+├── sender
+├── mail_provider   # genau ein Provider
+├── gmail_label
+├── parser
+└── active
+```
+
+Mail-Provider für den aktuellen Scope:
+
+```text
+gmail
+webde
+```
+
+## ✅ Funktionsumfang
+
+- 📊 Dashboard
+- 💼 Stellenangebote mit Suche, Filtern und Status
+- 📝 Bewerbungsverwaltung
+- 📄 DOCX-Dokumentverwaltung für Lebensläufe und Anschreiben
+- 🎓 PDF-Zertifikatsverwaltung
+- ✉️ MIME-Mailparser für `text/plain` und HTML
+- 🧠 Keyword-basierte Jobklassifizierung
+- 🔁 Duplikatschutz über `source_message_id`
+- 🔐 Gmail OAuth 2.0
+- 📬 Gmail API read-only
+- 🏷️ labelbasierte Gmail-Selektion
 
 ## 🧰 Tech Stack
 
 | Tool | Version / Vorgabe | Zweck |
 |---|---|---|
-| 🐍 Python | 3.12 | Laufzeit |
+| 🐍 Python | `>=3.12` | Laufzeit |
 | 🌐 Django | `>=5.2,<5.3` | Webframework |
 | 🐘 PostgreSQL | 17.x lokal | Datenbank |
 | 🎨 django-tailwind-cli | `>=4.8.2` | Tailwind-Integration |
+| 📧 google-api-python-client | `>=2.202.0` | Gmail API |
+| 🔐 google-auth-oauthlib | `>=1.5.0` | Gmail OAuth |
+| 🔑 google-auth-httplib2 | `>=0.4.4` | Google Auth Transport |
 | 🗃️ psycopg | `>=3.3.6` | PostgreSQL-Treiber |
-| 🔐 python-dotenv | `>=1.2.4` | Umgebungsvariablen |
-| 📦 uv | aktuell lokal installiert | Python-Projekt- und Paketverwaltung |
-| 🔀 Git / GitHub | `main` | Versionsverwaltung |
+| 🔐 python-dotenv | `>=1.2.4` | `.env`-Konfiguration |
+| 📦 uv | Projektverwaltung | Packages / Lockfile |
 
-> Maßgeblich für Python-Abhängigkeiten sind `pyproject.toml` und `uv.lock`.
+Projektversion: `0.1.0`.
 
-## 📁 Projektstruktur
+## 📁 Relevante Projektstruktur
 
 ```text
 career-hub/
-├── applications/        # Bewerbungen
-├── certificates/        # Zertifikate
-├── config/              # Django-Konfiguration
-├── dashboard/           # Dashboard
-├── documents/           # Lebensläufe / Anschreiben
-├── jobs/                # Stellenangebote
-├── mail_import/         # Mail-Parser und Importlogik
-├── templates/           # gemeinsame Django-Templates
-├── assets/              # statische Assets / Tailwind-CSS
-├── media/               # lokale Uploads, nicht committen
+├── applications/
+├── certificates/
+├── config/
+├── dashboard/
+├── documents/
+├── jobs/
+├── mail_import/
+│   ├── providers/
+│   │   └── gmail.py
+│   ├── services/
+│   │   ├── classifier.py
+│   │   ├── importer.py
+│   │   └── parser.py
+│   └── tests/
+├── docs/images/
+├── templates/
+├── .env.example
+├── .gitattributes
 ├── manage.py
 ├── pyproject.toml
-├── uv.lock
-└── .env.example
+└── uv.lock
 ```
 
-## 🖥️ Voraussetzungen
-
-Für die lokale Windows-Entwicklung werden benötigt:
-
-1. Git
-2. Python 3.12
-3. uv
-4. PostgreSQL 17
-5. ein aktuelles PowerShell-Terminal
-
-Versionen prüfen:
+## 📥 Lokal klonen
 
 ```powershell
-python --version
-uv --version
-psql --version
-git --version
-```
-
-## 📥 Repository lokal klonen
-
-```powershell
-cd D:\dev
+Set-Location "D:\dev"
 git clone https://github.com/dfluechter/career-hub.git
-cd career-hub
-```
-
-Remote prüfen:
-
-```powershell
-git remote -v
-```
-
-Aktuellen Branch prüfen:
-
-```powershell
-git branch --show-current
-```
-
-Erwartet:
-
-```text
-main
-```
-
-## 📦 Python-Umgebung installieren
-
-Die Abhängigkeiten sind in `pyproject.toml` und `uv.lock` definiert.
-
-```powershell
+Set-Location ".\career-hub"
 uv sync
 ```
 
-Django prüfen:
+## 🔐 Lokale Konfiguration
 
 ```powershell
-uv run python manage.py check
-```
-
-## 🔐 Umgebungsvariablen
-
-Vorlage kopieren:
-
-```powershell
-Copy-Item .env.example .env
+Copy-Item -LiteralPath ".env.example" -Destination ".env"
 ```
 
 Beispiel:
 
-```dotenv
+```text
 DJANGO_SECRET_KEY=change-me
 DJANGO_DEBUG=True
 
@@ -129,106 +191,52 @@ DATABASE_HOST=localhost
 DATABASE_PORT=5432
 ```
 
-> ⚠️ Niemals echte Passwörter oder Secrets committen.
+`.env`, OAuth-Credentials und OAuth-Tokens dürfen nicht committed werden.
 
-Prüfen, ob `.env` ignoriert wird:
-
-```powershell
-git check-ignore .env
-```
-
-## 🐘 PostgreSQL einrichten
-
-Als PostgreSQL-Administrator anmelden:
+## 🐘 PostgreSQL
 
 ```powershell
 psql -U postgres -h localhost -d postgres
 ```
 
-Beispiel für die lokale Datenbank und Rolle:
-
 ```sql
 CREATE ROLE career_hub_user WITH LOGIN PASSWORD 'DEIN_LOKALES_PASSWORT';
 CREATE DATABASE career_hub OWNER career_hub_user;
-```
-
-Für lokale Django-Testdatenbanken benötigt die Entwicklungsrolle `CREATEDB`:
-
-```sql
 ALTER ROLE career_hub_user CREATEDB;
 ```
 
-Beenden:
-
-```text
-\q
-```
-
-Verbindung testen:
-
-```powershell
-psql -U career_hub_user -h localhost -d career_hub
-```
-
-Django-Verbindung prüfen:
-
-```powershell
-uv run python manage.py shell -c "from django.db import connection; connection.ensure_connection(); print(connection.settings_dict['USER'], connection.settings_dict['NAME'], connection.vendor)"
-```
-
-## 🗄️ Migrationen
-
-Status prüfen:
-
-```powershell
-uv run python manage.py showmigrations
-```
-
-Neue Migrationen erstellen:
-
-```powershell
-uv run python manage.py makemigrations
-```
-
-Migrationen anwenden:
+Anschließend:
 
 ```powershell
 uv run python manage.py migrate
 ```
 
-SQL einer Migration ansehen:
+## 🔐 Gmail OAuth
 
-```powershell
-uv run python manage.py sqlmigrate APP MIGRATION
-```
-
-Beispiel:
-
-```powershell
-uv run python manage.py sqlmigrate certificates 0001
-```
-
-## 👤 Admin-Benutzer
-
-Falls noch kein Superuser existiert:
-
-```powershell
-uv run python manage.py createsuperuser
-```
-
-Admin-Oberfläche:
+Lokale Secret-Struktur:
 
 ```text
-http://127.0.0.1:8000/admin/
+.secrets/
+├── gmail-credentials.json
+└── gmail-token.json
+```
+
+`.secrets/` muss durch `.gitignore` ausgeschlossen sein.
+
+Die Anwendung verwendet ausschließlich den Gmail-Read-only-Scope:
+
+```text
+https://www.googleapis.com/auth/gmail.readonly
 ```
 
 ## ▶️ Entwicklungsserver
 
 ```powershell
+uv run python manage.py check
 uv run python manage.py runserver
 ```
 
-Wichtige lokale URLs:
+Lokale Bereiche:
 
 ```text
 http://127.0.0.1:8000/dashboard/
@@ -239,415 +247,100 @@ http://127.0.0.1:8000/certificates/
 http://127.0.0.1:8000/admin/
 ```
 
-> Der Django-Development-Server ist ausschließlich für lokale Entwicklung vorgesehen.
-
-## 🎨 Tailwind CSS
-
-CSS-Build:
-
-```powershell
-uv run python manage.py tailwind build
-```
-
-Danach Django separat starten:
-
-```powershell
-uv run python manage.py runserver
-```
-
-### Windows-Hinweis
-
-Auf dem aktuellen Windows-Setup trat beim Standalone-Tailwind-Binary ein `ERR_DLOPEN_FAILED` in Verbindung mit `lightningcss.win32-x64-msvc.node` auf. Deshalb wird der Django-Server unabhängig vom Tailwind-Watcher gestartet.
-
-```powershell
-uv run python manage.py runserver
-```
-
 ## 🧪 Tests
 
-Alle aktuell relevanten Fachbereiche (aktueller geprüfter Stand: **47 Tests erfolgreich**):
+Nach Änderungen immer den tatsächlich aktuellen Teststand ermitteln:
 
 ```powershell
+uv run python manage.py check
 uv run python manage.py test jobs applications documents certificates mail_import
 ```
 
-Einzelne Apps:
+Für den Mail-Import separat:
 
 ```powershell
-uv run python manage.py test jobs
-uv run python manage.py test applications
-uv run python manage.py test documents
-uv run python manage.py test certificates
-uv run python manage.py test mail_import
+uv run python manage.py test mail_import -v 2
 ```
 
-Mail-Parser isoliert:
+Parser:
 
 ```powershell
 uv run python manage.py test mail_import.tests.test_parser -v 2
 ```
 
-Classifier isoliert:
+Classifier:
 
 ```powershell
 uv run python manage.py test mail_import.tests.test_classifier -v 2
 ```
 
-Systemcheck:
+Importer:
+
+```powershell
+uv run python manage.py test mail_import.tests.test_importer -v 2
+```
+
+## 🧹 Bereinigung des verworfenen `.eml`-Workflows
+
+Der lokale `.eml`-Importcommand gehört nicht mehr zur v0.1-Architektur. Wenn die Dateien lokal noch vorhanden sind, können sie entfernt werden:
+
+```powershell
+Remove-Item -LiteralPath ".\mail_import\management\commands\import_jobs.py" -ErrorAction SilentlyContinue
+Remove-Item -LiteralPath ".\mail_import	ests	est_import_command.py" -ErrorAction SilentlyContinue
+```
+
+Anschließend erneut testen:
 
 ```powershell
 uv run python manage.py check
+uv run python manage.py test jobs applications documents certificates mail_import
 ```
 
-## 💼 Stellenangebote
-
-Die `jobs`-App verwaltet unter anderem:
-
-- Stellenbezeichnung
-- Unternehmen
-- Standort
-- Kategorie
-- Status
-- Quelle
-- Quell-Postfach
-- Message-ID
-- Stellen-URL
-- Eingangsdatum
-
-Zielprofile:
-
-- 🛠️ IT-Techniker
-- 💻 Software Entwickler
-- 📊 Data Analyst
-- 🧪 Software Tester
-
-Die `source_message_id` dient als Datenbank-Schutz gegen doppelte Mail-Imports.
-
-## 📝 Bewerbungen
-
-Eine Bewerbung ist einem `JobOffer` zugeordnet und kann Bewerbungsunterlagen referenzieren.
-
-Workflow:
+## 🗺️ Projektstatus
 
 ```text
-Neu
- → Gemerkt
- → Bewerbung vorbereiten
- → Beworben
- → Vorstellungsgespräch
- → Zusage / Absage
-```
+Phase 1    Django / PostgreSQL / Auth       ✅
+Phase 2    JobOffer / Filter / Details      ✅
+Phase 3    Applications / Documents         ✅
+           Zertifikate                      ✅
 
-## 📄 Dokumente
-
-Unterstützt werden aktuell DOCX-Dateien für:
-
-- Lebensläufe
-- Anschreiben
-
-Funktionen:
-
-- Upload
-- Bearbeiten
-- Suche / Filter
-- Aktiv / Inaktiv
-- geschützter Download
-- Löschen
-
-Lokale Dateien landen unter:
-
-```text
-media/documents/YYYY/MM/
-```
-
-`media/` darf nicht versioniert werden.
-
-## 🎓 Zertifikate
-
-Zertifikate werden separat von Bewerbungsdokumenten verwaltet.
-
-Metadaten:
-
-- Zertifikatsname
-- Anbieter
-- Kategorie
-- PDF
-- Ausstellungsdatum
-- Ablaufdatum
-- Credential-ID
-- Credential-URL
-- Beschreibung
-- Aktiv / Inaktiv
-
-Lokale PDFs:
-
-```text
-media/certificates/YYYY/MM/
-```
-
-## ✉️ Mail-Import
-
-Der aktuelle Mail-Import ist modular aufgebaut:
-
-```text
-E-Mail
-  ↓
-parser.py
-  ↓
-ParsedJobEmail
-  ↓
-classifier.py
-  ↓
-Job-Kategorie
-  ↓
-importer.py
-  ↓
-Duplikatprüfung via Message-ID
-  ↓
-JobOffer
-```
-
-### Parser
-
-Verarbeitet unter anderem:
-
-- MIME-E-Mails
-- `text/plain`
-- HTML-Mail
-- Message-ID
-- Absender
-- Betreff
-- Datum
-- Jobtitel
-- Unternehmen
-- Standort
-- Stellen-URL
-
-### Klassifizierung
-
-Aktuell deterministisch über Keywords für:
-
-```text
-software_developer
-data_analyst
-software_tester
-it_technician
-other
-```
-
-### Importer
-
-**Status: Phase 4.2 abgeschlossen.** Der Importer überführt ParsedJobEmail duplikatsicher
-in JobOffer. Die normalisierte source_message_id
-verhindert doppelte Imports derselben E-Mail.
-
-## 🔎 Django-Shell
-
-Starten:
-
-```powershell
-uv run python manage.py shell
-```
-
-Jobs prüfen:
-
-```python
-from jobs.models import JobOffer
-JobOffer.objects.all()
-```
-
-Dokumente prüfen:
-
-```python
-from documents.models import Document
-Document.objects.all()
-```
-
-Zertifikate prüfen:
-
-```python
-from certificates.models import Certificate
-Certificate.objects.all()
-```
-
-Bewerbungen prüfen:
-
-```python
-from applications.models import Application
-Application.objects.all()
-```
-
-## 🔗 URL-Namen prüfen
-
-Beispiel:
-
-```powershell
-uv run python manage.py shell -c "from django.urls import reverse; print(reverse('dashboard:index')); print(reverse('jobs:list')); print(reverse('applications:list')); print(reverse('documents:list')); print(reverse('certificates:list'))"
-```
-
-Erwartete Pfade:
-
-```text
-/dashboard/
-/jobs/
-/applications/
-/documents/
-/certificates/
-```
-
-## 🧹 Git-Workflow
-
-Status:
-
-```powershell
-git status --short
-```
-
-Diff:
-
-```powershell
-git diff
-```
-
-Änderungen stagen:
-
-```powershell
-git add .
-```
-
-Commit:
-
-```powershell
-git commit -m "feat: describe change"
-```
-
-Push:
-
-```powershell
-git push origin main
-```
-
-Historie:
-
-```powershell
-git log --oneline -5
+Phase 4.1  Mail-Parser / Classifier         ✅
+Phase 4.2  Duplikatsicherer Importer        ✅
+Phase 4.3  Gmail OAuth                      ✅
+Phase 4.4  Gmail API read-only              ✅
+Phase 4.5  Gmail Label Routing              🚧
+           ├── CareerHub/Jobs
+           └── CareerHub/Newsletter/XING
+Phase 4.6  XING Newsletter Parser           ⏳
+Phase 4.7  Gmail → JobOffer Automation      ⏳
 ```
 
 ## 🔒 Vor jedem Push
 
 ```powershell
 git check-ignore .env
-git check-ignore media
+git check-ignore .secrets
+git diff --check
 uv run python manage.py check
 uv run python manage.py test jobs applications documents certificates mail_import
 git status --short
 ```
 
-Prüfen:
+Zusätzlich prüfen:
 
-- `.env` nicht committen
-- `media/` nicht committen
-- keine Passwörter / Tokens im Code
-- Migrationen committen
-- Tests grün
-- Django-Systemcheck grün
+- keine OAuth-Credentials oder Tokens in Git
+- keine Dateien aus `media/`
+- Migrationen enthalten, wenn sich Models geändert haben
+- README-Testzahl nur aktualisieren, wenn der Testlauf tatsächlich bestätigt wurde
 
-## 🩺 Troubleshooting
-
-### PostgreSQL Passwort vergessen
-
-Als Administrator in PostgreSQL anmelden:
+## 🧹 Git-Workflow
 
 ```powershell
-psql -U postgres -h localhost -d postgres
-```
-
-Dann interaktiv:
-
-```text
-\password career_hub_user
-```
-
-Anschließend dasselbe Passwort in `.env` eintragen.
-
-### `permission denied to create database`
-
-Lokale Testrolle:
-
-```sql
-ALTER ROLE career_hub_user CREATEDB;
-```
-
-### `NoReverseMatch`
-
-URL-Name prüfen:
-
-```powershell
-uv run python manage.py shell -c "from django.urls import reverse; print(reverse('app:list'))"
-```
-
-### `TemplateDoesNotExist`
-
-Template-Pfad prüfen:
-
-```powershell
-Test-Path templates\applications\application_list.html
-```
-
-Django-Loader prüfen:
-
-```powershell
-uv run python manage.py shell -c "from django.template.loader import get_template; print(get_template('applications/application_list.html').origin.name)"
-```
-
-### Migrationen prüfen
-
-```powershell
-uv run python manage.py showmigrations
-```
-
-### Tailwind-Binary unter Windows
-
-Wenn `ERR_DLOPEN_FAILED` / `lightningcss.win32-x64-msvc.node` auftritt, Django unabhängig starten:
-
-```powershell
-uv run python manage.py runserver
-```
-
-## 🗺️ Projektstatus
-
-```text
-Phase 1  Django / PostgreSQL / Auth      ✅
-Phase 2  JobOffer / Filter / Details     ✅
-Phase 3  Applications / Documents        ✅
-          Zertifikate                    ✅
-Phase 4.1 Mail-Parser / Classifier       ✅
-Phase 4.2 Duplikatsicherer Importer      ✅
-Phase 4.3 import_jobs Command            ✅
-Phase 4.4 Mail-Provider-Anbindung        ⏳
-```
-
-## ✅ Aktuell verifizierter Entwicklungsstand
-
-```text
-Django-Systemcheck                         ✅
-Jobs / Applications / Documents / Certs    ✅
-Gesamtsuite                                ✅ 63 Tests
-Zertifikatsverwaltung                      ✅
-Dokumentverwaltung                         ✅
-Phase 4.4 Mail-Provider-Anbindung          🚧 als Nächstes
-```
-
-Letzter im Gespräch bestätigter GitHub-Commit für die Zertifikatsverwaltung:
-
-```text
-585d07f feat: add certificate management
-```
-
-## 📌 Repository
-
-```text
-https://github.com/dfluechter/career-hub
+git status --short
+git add --all
+git diff --cached --check
+git commit -m "feat: update current mail import architecture"
+git push origin main
 ```
 
 ## 👤 Autor
