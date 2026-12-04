@@ -217,6 +217,21 @@ Dashboard | Career Hub
                     {{ certificate_count }} Zertifikate vorhanden
                 </p>
 
+                <a
+                    href="{% url 'certificates:list' %}"
+                    class="
+                        mt-4
+                        inline-flex
+                        text-sm
+                        font-medium
+                        text-blue-400
+                        transition
+                        hover:text-blue-300
+                    "
+                >
+                    Zertifikate anzeigen →
+                </a>
+
             {% else %}
 
                 <p class="mt-2 text-sm text-slate-500">

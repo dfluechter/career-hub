@@ -2,6 +2,7 @@ from django.contrib.auth.decorators import login_required
 from django.shortcuts import render
 
 from applications.models import Application
+from certificates.models import Certificate
 from documents.models import Document, DocumentType
 from jobs.models import JobOffer
 
@@ -12,7 +13,7 @@ def dashboard(request):
         "job_count": JobOffer.objects.count(),
         "application_count": Application.objects.count(),
         "document_count": Document.objects.count(),
-        "certificate_count": 0,
+        "certificate_count": Certificate.objects.count(),
         "cv_count": Document.objects.filter(
             document_type=DocumentType.CV,
             active=True,

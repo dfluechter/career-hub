@@ -189,7 +189,7 @@ Bewerbungen | Career Hub
                                 </p>
 
                                 <a
-                                    href="{{ application.cv.file.url }}"
+                                    href="{% url 'documents:download' application.cv.pk %}"
                                     class="
                                         mt-2
                                         inline-flex
@@ -227,7 +227,7 @@ Bewerbungen | Career Hub
                                 </p>
 
                                 <a
-                                    href="{{ application.cover_letter.file.url }}"
+                                    href="{% url 'documents:download' application.cover_letter.pk %}"
                                     class="
                                         mt-2
                                         inline-flex

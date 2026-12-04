@@ -81,6 +81,8 @@
 
             <!-- Navigation -->
 
+            {% if request.user.is_authenticated %}
+
             <nav
                 class="space-y-1 px-3 pb-6"
                 aria-label="Hauptnavigation"
@@ -194,47 +196,35 @@
                 </a>
 
 
-                <!-- Zertifikate
-                     Noch nicht verlinken, solange keine
-                     certificates:list Route existiert. -->
+                <!-- Zertifikate -->
 
-                <span
+                <a
+                    href="{% url 'certificates:list' %}"
                     class="
-                        flex
-                        cursor-not-allowed
-                        items-center
-                        justify-between
+                        block
                         rounded-lg
                         px-4
                         py-3
                         text-sm
-                        text-slate-500
+                        font-medium
+                        transition
+
+                        {% if request.resolver_match.namespace == 'certificates' %}
+                            bg-blue-600
+                            text-white
+                        {% else %}
+                            text-slate-300
+                            hover:bg-slate-800
+                            hover:text-white
+                        {% endif %}
                     "
-                    title="Zertifikatsverwaltung folgt"
                 >
-
-                    <span>
-                        Zertifikate
-                    </span>
-
-                    <span
-                        class="
-                            rounded-full
-                            bg-slate-800
-                            px-2
-                            py-0.5
-                            text-[10px]
-                            uppercase
-                            tracking-wide
-                            text-slate-500
-                        "
-                    >
-                        bald
-                    </span>
-
-                </span>
+                    Zertifikate
+                </a>
 
             </nav>
+
+            {% endif %}
 
         </aside>
 

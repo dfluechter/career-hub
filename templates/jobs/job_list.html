@@ -404,6 +404,24 @@ Stellenangebote | Career Hub
                                 {{ job.get_status_display }}
                             </span>
 
+                            {% if job.source %}
+                                <span
+                                    class="
+                                        rounded-full
+                                        border
+                                        border-slate-700
+                                        bg-slate-950
+                                        px-2.5
+                                        py-1
+                                        text-xs
+                                        font-medium
+                                        text-slate-300
+                                    "
+                                >
+                                    {{ job.source }}
+                                </span>
+                            {% endif %}
+
                         </div>
 
 
@@ -422,22 +440,6 @@ Stellenangebote | Career Hub
                                 "
                             >
                                 {{ job.title }}
-                            </a>
-                            <a
-                                href="{% url 'jobs:detail' job.pk %}"
-                                class="
-                                    rounded-lg
-                                    border
-                                    border-slate-700
-                                    px-4
-                                    py-2.5
-                                    text-sm
-                                    font-medium
-                                    text-slate-300
-                                    hover:bg-slate-800
-                                "
-                            >
-                                Details
                             </a>
                         </h2>
 
@@ -488,30 +490,60 @@ Stellenangebote | Career Hub
                     </div>
 
 
-                    {% if job.job_url %}
+                    <div
+                        class="
+                            flex
+                            shrink-0
+                            flex-wrap
+                            items-center
+                            gap-2
+                        "
+                    >
 
                         <a
-                            href="{{ job.job_url }}"
-                            target="_blank"
-                            rel="noopener noreferrer"
+                            href="{% url 'jobs:detail' job.pk %}"
                             class="
-                                shrink-0
                                 rounded-lg
-                                bg-blue-600
+                                border
+                                border-slate-700
                                 px-4
                                 py-2.5
                                 text-center
                                 text-sm
-                                font-semibold
-                                text-white
+                                font-medium
+                                text-slate-300
                                 transition
-                                hover:bg-blue-500
+                                hover:bg-slate-800
                             "
                         >
-                            Stellenanzeige
+                            Details
                         </a>
 
-                    {% endif %}
+                        {% if job.job_url %}
+
+                            <a
+                                href="{{ job.job_url }}"
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                class="
+                                    rounded-lg
+                                    bg-blue-600
+                                    px-4
+                                    py-2.5
+                                    text-center
+                                    text-sm
+                                    font-semibold
+                                    text-white
+                                    transition
+                                    hover:bg-blue-500
+                                "
+                            >
+                                Stellenanzeige
+                            </a>
+
+                        {% endif %}
+
+                    </div>
 
                 </div>
 
@@ -550,6 +582,9 @@ Stellenangebote | Career Hub
             </div>
 
         {% endfor %}
+
+    </div>
+
 {% if page_obj.has_other_pages %}
 
     <nav
@@ -628,5 +663,6 @@ Stellenangebote | Career Hub
 
 {% endif %}
 
+</div>
+
 {% endblock %}
-    </div>
