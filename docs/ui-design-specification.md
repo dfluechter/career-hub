@@ -1,39 +1,108 @@
-# 🎨 UI/UX-Spezifikation & Design-Briefing (`docs/ui-design-specification.md`)
+# 🎨 UI/UX-Spezifikation & Design-Briefing – Career Hub
 
-> **Status:** In Umsetzung (AP-5)  
-> **Tech-Stack:** Django Templates + Tailwind CSS (`django-tailwind-cli`)  
+> **Dokumenttyp:** Verbindliche UI/UX-Spezifikation
+> **Status:** Basis-UI (`AP-5`) umgesetzt (Commit `052faed`); Gmail-Import-Button (`AP-8`) für `v0.1.0` spezifiziert; Bearbeitungs-Views für `v0.2.0` geplant
+> **Tech-Stack:** Django Templates + Tailwind CSS v4 (`django-tailwind-cli`, keine Runtime-CDNs)
 > **Design-Sprache:** Modernes Dark-UI (`Slate-950` / `Slate-900` mit `Blue-600`- & `Emerald-600`-Akzenten)
 
 ---
 
 ## 1. Design-System & Tailwind-Tokens
 
-| Element | Vorgabe / Semantik | Tailwind-Klassen |
+| Element | Semantik / Zweck | Verbindliche Tailwind-Klassen |
 |---|---|---|
-| **App-Hintergrund (Canvas)** | Tiefdunkles Schiefergrau | `bg-slate-950 text-slate-100` |
-| **Karten & Container (Surface)** | Abgesetzte Karten mit feinem Rahmen | `rounded-2xl border border-slate-800 bg-slate-900 p-5` (bzw. `p-6`) |
-| **Formularfelder (Inputs/Selects)** | Dunkles Eingabefeld mit Fokus-Ring | `w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2.5 text-sm text-slate-100 focus:border-blue-500 focus:outline-none` |
-| **Primäre Aktion (Primary CTA)** | Blaues Button-Element | `rounded-lg bg-blue-600 px-4 py-2.5 text-sm font-semibold text-white hover:bg-blue-500` |
-| **Sekundäre Aktion (Outline)** | Neutraler Rahmen-Button | `rounded-lg border border-slate-700 px-4 py-2.5 text-sm text-slate-300 hover:bg-slate-800` |
-| **Erfolgs-/Workflow-Aktion** | Grüner CTA (Bewerbung vorbereiten) | `rounded-lg bg-emerald-600 px-4 py-2.5 text-sm font-semibold text-white hover:bg-emerald-500` |
+| **App-Hintergrund (Canvas)** | Gesamte Seitenbasis (`<body>`) | `min-h-screen bg-slate-950 text-slate-100` |
+| **Sidebar / Topbar (Chrome)** | Strukturelle Navigationselemente | `bg-slate-900` / `bg-slate-900/70` mit `border-slate-800` |
+| **Karten & Container (Surface)** | Inhalts- und Filterkarten | `rounded-2xl border border-slate-800 bg-slate-900 p-5` (bzw. `p-6` / `p-8`) |
+| **Sub-Container / Kacheln** | Eingebettete Gruppen (z. B. Unterlagen-Box) | `rounded-xl bg-slate-800 p-4` |
+| **Formularfelder (Inputs/Selects)** | Text-, Such-, Datums-, Auswahlfelder | `w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2.5 text-sm text-slate-100 focus:border-blue-500 focus:outline-none` |
+| **Primäre Aktion (Primary CTA)** | Hauptaktionen (Speichern, Filtern, Upload, Stellenanzeige, Import) | `rounded-lg bg-blue-600 px-4 py-2.5 text-sm font-semibold text-white transition hover:bg-blue-500` |
+| **Sekundäre Aktion (Outline)** | Zurücksetzen, Details, Bearbeiten, Abbrechen | `rounded-lg border border-slate-700 px-4 py-2.5 text-sm text-slate-300 transition hover:bg-slate-800` |
+| **Workflow-/Erfolgs-Aktion** | Bewerbung vorbereiten | `rounded-lg bg-emerald-600 px-4 py-2.5 text-sm font-semibold text-white transition hover:bg-emerald-500` |
+| **Destruktive Aktion** | Löschen (mit Bestätigungsdialog) | `rounded-lg border border-red-500/30 px-3 py-2 text-sm text-red-400 hover:bg-red-500/10` |
+| **Status-/Kategorie-Badges** | Kategorie, Status, Quelle, Aktiv/Inaktiv | `rounded-full px-2.5 py-1 text-xs font-medium` (`bg-blue-500/10 text-blue-400`, `bg-slate-800 text-slate-300`, `bg-emerald-500/10 text-emerald-400`, `border border-slate-700 bg-slate-950 text-slate-300`) |
+| **Flash-Messages (Alerts)** | Django Messages (`error`, `warning`, `info`, `success`) | `rounded-xl border px-4 py-3 text-sm` in `red-500`, `amber-500`, `blue-500` oder `emerald-500` mit `/10`-Hintergrund und `/20`-Rahmen |
+| **Empty States** | Leere Listen | `rounded-2xl border border-dashed border-slate-700 bg-slate-900 px-6 py-16 text-center` |
 
 ---
 
-## 2. Spezifizierte Oberflächen-Anpassungen (AP-5)
+## 2. App-Shell & Navigation (`templates/base.html`)
 
-1. **Login-Oberfläche (`templates/registration/login.html`):**
-   - Zentrierte Dark-Mode-Login-Card (`max-w-md mx-auto rounded-2xl border border-slate-800 bg-slate-900 p-8`).
-   - Gestylte Eingabefelder für Benutzername und Passwort (`bg-slate-950 border-slate-700`).
-   - Rote Alert-Box bei `form.errors` und vollbreiter `bg-blue-600`-Submit-Button.
-2. **App-Shell & Sidebar (`templates/base.html`):**
-   - Menüpunkt „Zertifikate“ als aktiver Link auf `certificates:list` mit Active-State-Highlighting (`request.resolver_match.namespace == 'certificates'`).
-   - Ausblenden der geschützten Hauptnavigation in der Sidebar für nicht authentifizierte Nutzer (`request.user.is_authenticated`).
-3. **Dashboard (`dashboard/views.py` & `templates/dashboard/index.html`):**
-   - `certificate_count` liest `Certificate.objects.count()` aus.
-   - KPI-Karte „Zertifikate“ enthält bei vorhandenen Zertifikaten den Link `Zertifikate anzeigen →` (`certificates:list`).
-4. **Stellenangebote-Liste (`templates/jobs/job_list.html`):**
-   - `<h2>` enthält ausschließlich den verlinkten Stellentitel.
-   - Rechtsbündige Aktionsgruppe mit `Details` (Sekundär-Button) und `Stellenanzeige` (Primär-Button).
-   - Anzeige eines Quellen-Badges für `job.source` (falls gesetzt) und Korrektur des schließenden `</div>` vor `{% endblock %}`.
-5. **Bewerbungsübersicht (`templates/applications/application_list.html`):**
-   - Verlinkung von Lebenslauf und Anschreiben über den authentifizierten Download-View `documents:download`.
+- **Struktur:** Zweispaltiges Layout ab `lg:` (`lg:flex`) mit linker Sidebar (`lg:w-64 lg:shrink-0`) und rechtem Hauptbereich (`min-w-0 flex-1`).
+- **Sidebar:**
+  - Brand-Bereich oben (`Dominik` / `Career Hub`) verlinkt auf `dashboard:index`.
+  - Hauptnavigation (`<nav aria-label="Hauptnavigation">`) ist **nur bei `request.user.is_authenticated`** sichtbar und enthält genau 5 Bereiche:
+    1. `Dashboard` (`dashboard:index`)
+    2. `Stellenangebote` (`jobs:list`)
+    3. `Bewerbungen` (`applications:list`)
+    4. `Dokumente` (`documents:list`)
+    5. `Zertifikate` (`certificates:list`)
+  - Aktives Element wird über `request.resolver_match.namespace` mit `bg-blue-600 text-white` hervorgehoben.
+- **Topbar (`<header>`):**
+  - Zeigt Bereichsuntertitel `Bewerbungsmanagement`.
+  - Wenn angemeldet: `request.user.username` (mit Untertitel `Administrator` bei `is_superuser`), `Admin`-Link zu `admin:index` (nur `is_staff`) und `POST`-Formular-Button `Abmelden` (`logout`).
+- **Messages-Container:** Direkt oberhalb von `{% block content %}` mit `aria-live="polite"`; `error`-Meldungen tragen `role="alert"`, andere `role="status"`.
+
+---
+
+## 3. Spezifikation des `v0.1.0` Gmail-Import-Buttons (`AP-8`)
+
+Gemäß `ADR-006` wird der Gmail-Import bereits in `v0.1.0` direkt aus der Web-UI ausgelöst.
+
+### 3.1 Platzierung & Layout (`templates/jobs/job_list.html`)
+
+- Im Header von `templates/jobs/job_list.html` existiert bereits ein rechtsbündig flexfähiger Header-Container (`sm:flex sm:items-end sm:justify-between`).
+- Rechts neben dem Seitentitel `Stellenangebote` wird das Import-Formular platziert:
+  - `<form method="post" action="{% url 'mail_import:run-gmail' %}">`
+  - `{% csrf_token %}`
+  - `<input type="hidden" name="next" value="{{ request.get_full_path }}">` (damit aktive Filter nach dem Import erhalten bleiben können, Fallback `jobs:list`).
+  - Submit-Button mit eindeutiger Beschriftung: **`Gmail-Import starten`** (Styling: `rounded-lg bg-blue-600 px-4 py-2.5 text-sm font-semibold text-white transition hover:bg-blue-500`, optional deaktiviert während des Submits per minimalem Inline-`onsubmit` zum Verhindern von Doppelklicks).
+- **Optionaler Hinweis im Empty State:** Im Empty State von `job_list.html` bleibt der Hinweis auf Filteranpassung bzw. Import erhalten; der Header-Button ist immer erreichbar (auch bei `0` Stellen).
+
+### 3.2 Rückmeldung & Fehlerdarstellung
+
+- Erfolgs-, Warn- und Fehlermeldungen erscheinen im globalen Django-Messages-Banner von `base.html`:
+  - **Erfolg (`success`, grün):** Anzahl neu importierter Stellen, übersprungener Duplikate und geprüfter Mails.
+  - **Teilfehler (`warning`, gelb):** Hinweis, falls einzelne E-Mails beim Parsing fehlschlugen (`failed_messages > 0`).
+  - **Verbindungs-/OAuth-Fehler (`error`, rot):** Verständlicher deutscher Hinweis (z. B. fehlende `.secrets/gmail-credentials.json` oder fehlgeschlagene Gmail-Authentifizierung) ohne Absturz oder Stacktrace.
+
+---
+
+## 4. Screen-Katalog (Ist-Stand `v0.1.0` & Ausblick `v0.2.0`)
+
+### 4.1 Umgesetzte Screens (`v0.1.0`)
+
+| Screen / Template | Route | Hauptinhalte & Aktionen |
+|---|---|---|
+| **Login** (`templates/registration/login.html`) | `/accounts/login/` | Zentrierte Dark-Card (`max-w-md`), `Benutzername`, `Passwort`, `next`-Hidden-Input, rote Fehlerbox bei `form.errors`, voller `Anmelden`-Button. |
+| **Dashboard** (`templates/dashboard/index.html`) | `/dashboard/` | 4 KPI-Karten (`Stellenangebote`, `Bewerbungen`, `Dokumente` inkl. `cv_count`/`cover_letter_count`, `Zertifikate` mit Link `Zertifikate anzeigen →`), `Aktuelle Stellenangebote` (Top 5), `Zielprofile`-Quicklinks (`?category=...`), `Bewerbungsunterlagen`-Zusammenfassung. |
+| **Stellenliste** (`templates/jobs/job_list.html`) | `/jobs/` | Header (+ `Gmail-Import starten`-Button in `AP-8`), 4-fach Filterbar (`q`, `category`, `status`, `mailbox`) + `Filtern`/`Zurücksetzen`, Job-Karten (`category`-, `status`- & optional `source`-Badge, Titel-Link, Firma, Standort, Postfach, Datum, `Details`- & `Stellenanzeige`-Button), Pagination (20/Seite) mit Filter-Erhalt. |
+| **Stellen-Detail** (`templates/jobs/job_detail.html`) | `/jobs/<pk>/` | Zurück-Link, Header mit Badges + `Stellenanzeige öffnen ↗`, `<dl>`-Informationsbox (`Kategorie`, `Quelle`, `Postfach`, `Eingegangen`, `E-Mail-ID`), Seitenleiste mit Status-Formular (`jobs:status-update`) und `Bewerbung vorbereiten`-Button (`applications:create`) bzw. Statusbox `Bewerbung vorhanden`. |
+| **Bewerbungsübersicht** (`templates/applications/application_list.html`) | `/applications/` | Karten pro `Application` mit Status- & Kategorie-Badge, Titel-Link auf `jobs:detail`, Metadaten (`Erstellt`, `Beworben`), rechter Box `Bewerbungsunterlagen` mit Download-Links (`documents:download`) für `cv` und `cover_letter` bzw. `Nicht zugeordnet`-Hinweis, Action `Stellenangebot öffnen`. |
+| **Dokumentenliste** (`templates/documents/document_list.html`) | `/documents/` | Header + `Dokument hochladen`, 2 Zählerkarten (`Aktive Lebensläufe`, `Aktive Anschreiben`), Filter (`q`, `type`, `state`), 3-spaltiges Grid mit Aktionen (`Herunterladen`, `Bearbeiten`, `Aktivieren`/`Deaktivieren`, `Löschen` mit Confirm). |
+| **Dokumenten-Formular** (`templates/documents/document_form.html`) | `/documents/upload/`, `/documents/<pk>/edit/` | `max-w-3xl`-Card, Hinweis `Erlaubt sind DOCX-Dateien bis maximal 10 MB.`, Felder `title`, `document_type`, `file` (inkl. Anzeige aktueller Datei beim Bearbeiten), `description`, `active`. |
+| **Zertifikatsliste** (`templates/certificates/certificate_list.html`) | `/certificates/` | Header + `Zertifikat hochladen`, Filter (`q`, `category`, `state`), 3-spaltiges Grid mit Aktionen (`PDF`, optional `Nachweis ↗`, `Bearbeiten`, `Aktivieren`/`Deaktivieren`, `Löschen` mit Confirm). |
+| **Zertifikats-Formular** (`templates/certificates/certificate_form.html`) | `/certificates/upload/`, `/certificates/<pk>/edit/` | `max-w-3xl`-Card, Hinweis `Erlaubt sind PDF-Dateien bis maximal 15 MB.`, Felder für Titel, Anbieter, Kategorie, PDF, Ausstellungs-/Ablaufdatum, Credential-ID/-URL, Beschreibung, Aktiv. |
+
+### 4.2 Geplante Screens (`v0.2.0`)
+
+- **Bewerbung bearbeiten (`templates/applications/application_form.html`, Route `/applications/<pk>/edit/`, `AP-10`/`AP-11`):**
+  - Auswahl aktiver `Document`-Einträge (`cv`, `cover_letter`), Mehrfachauswahl aktiver `Certificate`-Einträge, `status`, `submitted_at` und `notes` im identischen `max-w-3xl`-Dark-Card-Layout; verlinkt aus `application_list.html` und `job_detail.html`.
+- **Stellenangebot anlegen/bearbeiten (`templates/jobs/job_form.html`, Routen `/jobs/new/`, `/jobs/<pk>/edit/`, `AP-12`):**
+  - Manuelle Erfassung/Korrektur von `title`, `company`, `location`, `category`, `status`, `job_url` im bestehenden Design-System.
+
+---
+
+## 5. Barrierefreiheit & Altlasten-Bereinigung
+
+### 5.1 Verbindliche A11y-Standards
+
+- Dokumentensprache `<html lang="de">`.
+- Jedes Formularfeld besitzt ein eindeutiges `<label for="...">`.
+- Navigationsbereiche tragen `aria-label` (`Hauptnavigation`, `Seitennavigation`).
+- Fehlerboxen nutzen `role="alert"`; Statusmeldungen `role="status"` bzw. `aria-live="polite"`.
+- Externe Links nutzen `target="_blank" rel="noopener noreferrer"`.
+
+### 5.2 Zu entfernende Template-Altlast (`AP-9`)
+
+- Die Datei `dashboard/templates/dashboard/landing.html` stammt aus einem frühen, nicht eingebundenen Design-Entwurf (englische Sprache, Tailwind via CDN, Lucide via CDN, Demo-Kanban und fiktive IMAP-Metriken). Sie ist in keinem URL-Pattern oder View referenziert, widerspricht `ADR-009` und wird im Rahmen von `AP-9` ersatzlos gelöscht.

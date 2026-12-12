@@ -247,13 +247,27 @@ http://127.0.0.1:8000/certificates/
 http://127.0.0.1:8000/admin/
 ```
 
+## 📚 Dokumentation
+
+Die vollständigen Projektanforderungen, Architektur- und Betriebsvorgaben liegen gebündelt unter [`docs/`](docs/README.md):
+
+- [Dokumentations-Index](docs/README.md) — Übersicht & Lesereihenfolge
+- [Projektanforderungen (PRD)](docs/requirements.md) — Scope (`v0.1.0` / `v0.2.0`), funktionale & nicht-funktionale Anforderungen, Glossar
+- [Systemarchitektur & Datenmodell](docs/architecture.md) — App-Struktur, ER-Diagramm, URL-Verträge
+- [Architecture Decision Records](docs/adr.md) — Verbindliche Entscheidungen (`ADR-001` bis `ADR-011`)
+- [Mail-Import-Spezifikation](docs/mail-import-specification.md) — Phasen 4.5–4.7 inkl. CLI & UI-Import-Button
+- [UI/UX-Spezifikation](docs/ui-design-specification.md) — Dark-UI Designsystem, Screens & Import-Button
+- [Sicherheit & Lokaler Betrieb](docs/security-and-operations.md) — `.env`-Hardening, Gmail OAuth, Backup & Hygiene
+- [Teststrategie & QA](docs/testing-and-qa.md) — Baseline (`75 Tests`), Testmatrix & Pre-Push-Checkliste
+- [Roadmap & Arbeitspakete](docs/roadmap.md) — Meilensteine `AP-6` bis `AP-13` & Release-Abnahme
+
 ## 🧪 Tests
 
-Nach Änderungen immer den tatsächlich aktuellen Teststand ermitteln:
+Nach Änderungen immer den tatsächlich aktuellen Teststand ermitteln (verifizierte Baseline: **75 Tests**):
 
 ```powershell
 uv run python manage.py check
-uv run python manage.py test jobs applications documents certificates mail_import
+uv run python manage.py test jobs applications documents certificates dashboard mail_import
 ```
 
 Für den Mail-Import separat:
@@ -286,14 +300,14 @@ Der lokale `.eml`-Importcommand gehört nicht mehr zur v0.1-Architektur. Wenn di
 
 ```powershell
 Remove-Item -LiteralPath ".\mail_import\management\commands\import_jobs.py" -ErrorAction SilentlyContinue
-Remove-Item -LiteralPath ".\mail_import	ests	est_import_command.py" -ErrorAction SilentlyContinue
+Remove-Item -LiteralPath ".\mail_import\tests\test_import_command.py" -ErrorAction SilentlyContinue
 ```
 
 Anschließend erneut testen:
 
 ```powershell
 uv run python manage.py check
-uv run python manage.py test jobs applications documents certificates mail_import
+uv run python manage.py test jobs applications documents certificates dashboard mail_import
 ```
 
 ## 🗺️ Projektstatus
@@ -303,16 +317,18 @@ Phase 1    Django / PostgreSQL / Auth       ✅
 Phase 2    JobOffer / Filter / Details      ✅
 Phase 3    Applications / Documents         ✅
            Zertifikate                      ✅
+AP-5       UI/Dashboard/Zertifikate         ✅
 
 Phase 4.1  Mail-Parser / Classifier         ✅
 Phase 4.2  Duplikatsicherer Importer        ✅
 Phase 4.3  Gmail OAuth                      ✅
 Phase 4.4  Gmail API read-only              ✅
-Phase 4.5  Gmail Label Routing              🚧
+Phase 4.5  Gmail Label Routing (AP-6)       ⏳
            ├── CareerHub/Jobs
            └── CareerHub/Newsletter/XING
-Phase 4.6  XING Newsletter Parser           ⏳
-Phase 4.7  Gmail → JobOffer Automation      ⏳
+Phase 4.6  Multi-Job-Parser & Classifier    ⏳ (AP-7)
+Phase 4.7  Gmail → JobOffer (CLI & UI)      ⏳ (AP-8)
+Hardening  Settings (.env, de-de) & Hygiene ⏳ (AP-9)
 ```
 
 ## 🔒 Vor jedem Push
@@ -320,9 +336,10 @@ Phase 4.7  Gmail → JobOffer Automation      ⏳
 ```powershell
 git check-ignore .env
 git check-ignore .secrets
+git check-ignore media
 git diff --check
 uv run python manage.py check
-uv run python manage.py test jobs applications documents certificates mail_import
+uv run python manage.py test jobs applications documents certificates dashboard mail_import
 git status --short
 ```
 

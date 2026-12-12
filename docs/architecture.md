@@ -1,0 +1,278 @@
+# 🏗️ Systemarchitektur & Datenmodell – Career Hub
+
+> **Dokumenttyp:** Verbindliche Architektur- und Schnittstellenspezifikation
+> **Tech-Stack:** Python `>=3.12` · Django `>=5.2,<5.3` · PostgreSQL 17.x · Tailwind CSS v4 (`django-tailwind-cli`) · `uv`
+> **Basis-Stand:** Commit `052faed` (inkl. Zielverträge für offene `v0.1.0`-Pakete und Ausblick `v0.2.0`)
+
+---
+
+## 1. Systemkontext & Architekturübersicht
+
+Career Hub ist ein **rein lokal betriebener, modularer Django-Monolith** (`ADR-001`) ohne Cloud-Deployment oder Hintergrund-Daemon-Zwang. Alle Daten werden in einer lokalen PostgreSQL-Datenbank (`career_hub`) und im lokalen Dateisystem (`media/`, `.secrets/`) gehalten.
+
+```mermaid
+flowchart TD
+    U["Benutzer (Browser / CLI)"] -->|"HTTPS/HTTP lokal :8000"| DJ["Django 5.2 Monolith (config)"]
+    U -->|"uv run python manage.py import_gmail_jobs"| MI["App: mail_import"]
+
+    subgraph "Fach-Apps & UI"
+        DJ --> AUTH["django.contrib.auth & admin"]
+        DJ --> DASH["App: dashboard"]
+        DJ --> JOBS["App: jobs"]
+        DJ --> APPS["App: applications"]
+        DJ --> DOCS["App: documents"]
+        DJ --> CERTS["App: certificates"]
+        DJ -->|"POST /mail-import/gmail/run/"| MI
+    end
+
+    MI -->|"Read-Only OAuth 2.0 (gmail.readonly)"| GAPI["Google Gmail API v1"]
+    MI -->|"get_or_create via source_message_id"| PG[("PostgreSQL 17.x: career_hub")]
+    DASH --> PG
+    JOBS --> PG
+    APPS --> PG
+    DOCS --> PG
+    CERTS --> PG
+
+    DOCS -->|"DOCX speichern / FileResponse"| FS[("Lokales Dateisystem: media/")]
+    CERTS -->|"PDF speichern / FileResponse"| FS
+    MI -->|"OAuth Credentials & Token"| SEC[("Lokale Secrets: .secrets/")]
+```
+
+---
+
+## 2. Django-Apps & Abhängigkeitsregeln
+
+| App / Paket | Verantwortlichkeit | Direkte Abhängigkeiten | Status |
+|---|---|---|---|
+| `config` | Projekt-Settings, Root-Routing, WSGI/ASGI | Alle `INSTALLED_APPS` | Hardening offen (`AP-9`) |
+| `dashboard` | Aggregierte KPI-Übersicht, letzte 5 Stellen, Profil-Quicklinks | `jobs`, `applications`, `documents`, `certificates` | Umgesetzt (`AP-5`) |
+| `jobs` | `JobOffer`-Domäne, Suche, Filter, Pagination, Detail & Status-Update | Keine auf andere Fach-Apps | Umgesetzt (`v0.1` UI; `v0.2` CRUD) |
+| `applications` | `Application`-Domäne (1:1 zu `JobOffer`), Anlage aus Job-Detail, Übersicht | `jobs`, `documents` (ab `v0.2`: `certificates`) | Umgesetzt (`v0.1` UI; `v0.2` Edit) |
+| `documents` | Verwaltung aktiver/inaktiver `.docx`-Lebensläufe & Anschreiben | Keine auf andere Fach-Apps | Umgesetzt |
+| `certificates` | Verwaltung aktiver/inaktiver `.pdf`-Zertifikate mit Metadaten | Keine auf andere Fach-Apps | Umgesetzt |
+| `mail_import` | Provider-Config, Gmail-Client, MIME-/Portal-Parser, Classifier, Importer, CLI & UI-Trigger | `jobs` | Phasen 4.1–4.4 ✅; 4.5–4.7 offen (`AP-6`–`AP-8`) |
+
+### Verbindliche Abhängigkeitsregeln
+
+1. **Keine zyklischen App-Imports:** `jobs`, `documents` und `certificates` importieren **niemals** aus `applications`, `dashboard` oder `mail_import`.
+2. **Einseitige Kopplung `applications` → `jobs` / `documents`:** Nur `applications` referenziert `JobOffer` und `Document` (bzw. in `v0.2.0` `Certificate`). Im `jobs`-Template wird `job.application` ausschließlich über den Reverse-Accessor gelesen.
+3. **Orchestrierung ausschließlich über Services:** Sowohl das CLI (`import_gmail_jobs`) als auch die Web-View (`mail_import:run-gmail`) rufen denselben Service in `mail_import/services/` auf und enthalten selbst keine Parsing- oder Import-Logik.
+
+---
+
+## 3. Datenmodell & Entity-Relationship-Diagramm
+
+### 3.1 ER-Diagramm (`v0.1.0` Ist-Stand + `v0.2.0` Erweiterung)
+
+```mermaid
+erDiagram
+    JOB_OFFER ||--o| APPLICATION : "1:1 (job)"
+    DOCUMENT ||--o{ APPLICATION : "0..N als cv"
+    DOCUMENT ||--o{ APPLICATION : "0..N als cover_letter"
+    APPLICATION }o--o{ CERTIFICATE : "v0.2.0 geplant (M2M)"
+
+    JOB_OFFER {
+        bigint id PK
+        varchar title
+        varchar company
+        varchar location
+        varchar category
+        varchar status
+        varchar source
+        varchar source_mailbox
+        varchar source_message_id UK
+        varchar job_url
+        timestamptz received_at
+        timestamptz created_at
+        timestamptz updated_at
+    }
+
+    APPLICATION {
+        bigint id PK
+        bigint job_id FK "unique"
+        bigint cv_id FK "nullable"
+        bigint cover_letter_id FK "nullable"
+        varchar status
+        text notes
+        timestamptz submitted_at
+        timestamptz created_at
+        timestamptz updated_at
+    }
+
+    DOCUMENT {
+        bigint id PK
+        varchar title
+        varchar document_type
+        varchar file
+        text description
+        boolean active
+        timestamptz created_at
+        timestamptz updated_at
+    }
+
+    CERTIFICATE {
+        bigint id PK
+        varchar title
+        varchar issuer
+        varchar category
+        varchar file
+        date issued_at
+        date expires_at
+        varchar credential_id
+        varchar credential_url
+        text description
+        boolean active
+        timestamptz created_at
+        timestamptz updated_at
+    }
+```
+
+### 3.2 Entität: `jobs.models.JobOffer`
+
+- **Meta:** `ordering = ["-received_at"]`, `verbose_name = "Stellenangebot"`, `verbose_name_plural = "Stellenangebote"`.
+
+| Feld | Typ / Länge | Null / Blank | Index / Unique | Default / Choices | Bedeutung |
+|---|---|---|---|---|---|
+| `title` | `CharField(255)` | Pflicht | – | – | Stellenbezeichnung |
+| `company` | `CharField(255)` | `blank=True` | – | `""` | Unternehmen |
+| `location` | `CharField(255)` | `blank=True` | – | `""` | Standort |
+| `category` | `CharField(30)` | Pflicht | `db_index=True` | `JobCategory.OTHER` | Berufliche Zielkategorie |
+| `status` | `CharField(20)` | Pflicht | `db_index=True` | `JobStatus.NEW` | Stellenstatus |
+| `source` | `CharField(100)` | `blank=True` | – | `""` | Erkanntes Portal (`xing`, `linkedin`, `email`) |
+| `source_mailbox` | `EmailField(254)` | Pflicht | – | – | Ursprüngliches Empfangspostfach |
+| `source_message_id` | `CharField(255)` | Pflicht | `unique=True` | – | Normalisierter Duplikatschlüssel |
+| `job_url` | `URLField(1000)` | `blank=True` | – | `""` | Kanonische URL zur Stellenanzeige |
+| `received_at` | `DateTimeField` | Pflicht | `db_index=True` | – | Empfangszeitpunkt aus E-Mail `Date`-Header |
+| `created_at` | `DateTimeField` | Auto | – | `auto_now_add=True` | Erstellungszeitpunkt in DB |
+| `updated_at` | `DateTimeField` | Auto | – | `auto_now=True` | Letzte Änderung in DB |
+
+**Enums in `jobs/models.py`:**
+- **`JobCategory`:** `it_technician` (*IT-Techniker*), `software_developer` (*Software Entwickler*), `data_analyst` (*Data Analyst*), `software_tester` (*Software Tester*), `other` (*Sonstige*).
+- **`JobStatus`:** `new` (*Neu*), `saved` (*Gemerkt*), `preparing` (*Bewerbung vorbereiten*), `applied` (*Beworben*), `interview` (*Vorstellungsgespräch*), `rejected` (*Absage*), `accepted` (*Zusage*).
+
+### 3.3 Entität: `applications.models.Application`
+
+- **Meta:** `ordering = ["-created_at"]`, `verbose_name = "Bewerbung"`, `verbose_name_plural = "Bewerbungen"`.
+
+| Feld | Typ / Relation | Null / Blank | `on_delete` / Constraint | Default / Choices | Bedeutung |
+|---|---|---|---|---|---|
+| `job` | `OneToOneField(JobOffer)` | Pflicht | `CASCADE`, `related_name="application"` | – | Eindeutig zugeordnetes Stellenangebot |
+| `cv` | `ForeignKey(Document)` | `null=True, blank=True` | `SET_NULL`, `limit_choices_to={"document_type": "cv", "active": True}`, `related_name="cv_applications"` | `None` | Zugeordneter Lebenslauf |
+| `cover_letter` | `ForeignKey(Document)` | `null=True, blank=True` | `SET_NULL`, `limit_choices_to={"document_type": "cover_letter", "active": True}`, `related_name="cover_letter_applications"` | `None` | Zugeordnetes Anschreiben |
+| `status` | `CharField(20)` | Pflicht | `db_index=True` | `ApplicationStatus.PREPARING` | Bewerbungsstatus |
+| `notes` | `TextField` | `blank=True` | – | `""` | Persönliche Notizen |
+| `submitted_at` | `DateTimeField` | `null=True, blank=True` | – | `None` | Zeitpunkt des Versands |
+| `created_at` | `DateTimeField` | Auto | – | `auto_now_add=True` | Erstellungszeitpunkt |
+| `updated_at` | `DateTimeField` | Auto | – | `auto_now=True` | Letzte Änderung |
+
+**Enum `ApplicationStatus`:** `preparing` (*In Vorbereitung*), `ready` (*Bereit*), `submitted` (*Beworben*), `interview` (*Vorstellungsgespräch*), `rejected` (*Absage*), `accepted` (*Zusage*).
+
+**Geplante Erweiterung `v0.2.0` (`AP-11`):**
+- `certificates = models.ManyToManyField("certificates.Certificate", blank=True, related_name="applications", limit_choices_to={"active": True}, verbose_name="Zertifikate")`.
+
+### 3.4 Entität: `documents.models.Document`
+
+- **Meta:** `ordering = ["document_type", "-updated_at"]`, `verbose_name = "Dokument"`, `verbose_name_plural = "Dokumente"`.
+
+| Feld | Typ / Länge | Null / Blank | Index / Validator | Default / Choices |
+|---|---|---|---|---|
+| `title` | `CharField(255)` | Pflicht | – | – |
+| `document_type` | `CharField(20)` | Pflicht | `db_index=True` | `DocumentType`: `cv` (*Lebenslauf*), `cover_letter` (*Anschreiben*) |
+| `file` | `FileField` (`documents/%Y/%m/`) | Pflicht | `FileExtensionValidator(["docx"])` | – |
+| `description` | `TextField` | `blank=True` | – | `""` |
+| `active` | `BooleanField` | Pflicht | `db_index=True` | `True` |
+| `created_at` / `updated_at` | `DateTimeField` | Auto | – | `auto_now_add` / `auto_now` |
+
+### 3.5 Entität: `certificates.models.Certificate`
+
+- **Meta:** `ordering = ["-issued_at", "title"]`, `verbose_name = "Zertifikat"`, `verbose_name_plural = "Zertifikate"`.
+
+| Feld | Typ / Länge | Null / Blank | Index / Validator | Default / Choices |
+|---|---|---|---|---|
+| `title` | `CharField(255)` | Pflicht | – | – |
+| `issuer` | `CharField(255)` | Pflicht | – | – |
+| `category` | `CharField(30)` | Pflicht | `db_index=True` | `CertificateCategory.OTHER` |
+| `file` | `FileField` (`certificates/%Y/%m/`) | Pflicht | `FileExtensionValidator(["pdf"])` | – |
+| `issued_at` | `DateField` | `null=True, blank=True` | – | `None` |
+| `expires_at` | `DateField` | `null=True, blank=True` | Form-Check `>= issued_at` | `None` |
+| `credential_id` | `CharField(255)` | `blank=True` | – | `""` |
+| `credential_url` | `URLField(1000)` | `blank=True` | – | `""` |
+| `description` | `TextField` | `blank=True` | – | `""` |
+| `active` | `BooleanField` | Pflicht | `db_index=True` | `True` |
+| `created_at` / `updated_at` | `DateTimeField` | Auto | – | `auto_now_add` / `auto_now` |
+
+**Enum `CertificateCategory`:** `software_development` (*Softwareentwicklung*), `data_analysis` (*Datenanalyse*), `software_testing` (*Software Testing*), `it_support` (*IT-Support*), `cloud_devops` (*Cloud & DevOps*), `ai` (*Künstliche Intelligenz*), `other` (*Sonstige*).
+
+### 3.6 App `mail_import` (Zustandslose Konfigurations- & Service-Schicht)
+
+`mail_import` besitzt in `v0.1.0` **bewusst keine eigenen Datenbank-Models**; Import-Ergebnisse werden direkt in `jobs.models.JobOffer` persistiert. Konfiguration erfolgt über unveränderliche Dataclasses in `mail_import/providers/config.py`.
+
+---
+
+## 4. URL- & HTTP-Schnittstellenvertrag
+
+### 4.1 Bestehende Routen (`v0.1.0` Ist-Stand)
+
+| Pfad | URL-Name | Methoden | Schutz | View / Ziel | Antwortverhalten |
+|---|---|---|---|---|---|
+| `/` | – | `GET` | Login via Ziel | `RedirectView` | `302` → `dashboard:index` |
+| `/admin/` | `admin:*` | `GET`/`POST` | Staff/Superuser | Django Admin | Admin-Oberfläche |
+| `/accounts/login/` | `login` | `GET`/`POST` | Öffentlich | `LoginView` | `templates/registration/login.html` |
+| `/accounts/logout/` | `logout` | `POST` | CSRF | `LogoutView` | `302` → `/accounts/login/` |
+| `/dashboard/` | `dashboard:index` | `GET` | `@login_required` | `dashboard.views.dashboard` | `200` `dashboard/index.html` |
+| `/jobs/` | `jobs:list` | `GET` | `@login_required` | `jobs.views.job_list` | `200` `jobs/job_list.html` |
+| `/jobs/<int:pk>/` | `jobs:detail` | `GET` | `@login_required` | `jobs.views.job_detail` | `200` `jobs/job_detail.html` / `404` |
+| `/jobs/<int:pk>/status/` | `jobs:status-update` | `POST` | `@login_required`, `@require_POST`, CSRF | `jobs.views.job_status_update` | `302` → `jobs:detail` (`400` bei ungültigem Status, `405` bei GET) |
+| `/applications/` | `applications:list` | `GET` | `@login_required` | `applications.views.application_list` | `200` `applications/application_list.html` |
+| `/applications/create/<int:job_pk>/` | `applications:create` | `POST` | `@login_required`, `@require_POST`, CSRF | `applications.views.application_create` | `302` → `jobs:detail` |
+| `/documents/` | `documents:list` | `GET` | `@login_required` | `documents.views.document_list` | `200` `documents/document_list.html` |
+| `/documents/upload/` | `documents:create` | `GET`/`POST` | `@login_required`, CSRF | `documents.views.document_create` | `200` Form / `302` → `documents:list` |
+| `/documents/<int:pk>/edit/` | `documents:update` | `GET`/`POST` | `@login_required`, CSRF | `documents.views.document_update` | `200` Form / `302` → `documents:list` |
+| `/documents/<int:pk>/download/` | `documents:download` | `GET` | `@login_required` | `documents.views.document_download` | `200` `FileResponse(as_attachment=True)` |
+| `/documents/<int:pk>/toggle-active/` | `documents:toggle-active` | `POST` | `@login_required`, `@require_POST`, CSRF | `documents.views.document_toggle_active` | `302` → `documents:list` |
+| `/documents/<int:pk>/delete/` | `documents:delete` | `POST` | `@login_required`, `@require_POST`, CSRF | `documents.views.document_delete` | `302` → `documents:list` |
+| `/certificates/` | `certificates:list` | `GET` | `@login_required` | `certificates.views.certificate_list` | `200` `certificates/certificate_list.html` |
+| `/certificates/upload/` | `certificates:create` | `GET`/`POST` | `@login_required`, CSRF | `certificates.views.certificate_create` | `200` Form / `302` → `certificates:list` |
+| `/certificates/<int:pk>/edit/` | `certificates:update` | `GET`/`POST` | `@login_required`, CSRF | `certificates.views.certificate_update` | `200` Form / `302` → `certificates:list` |
+| `/certificates/<int:pk>/download/` | `certificates:download` | `GET` | `@login_required` | `certificates.views.certificate_download` | `200` `FileResponse(as_attachment=True)` |
+| `/certificates/<int:pk>/toggle-active/` | `certificates:toggle-active` | `POST` | `@login_required`, `@require_POST`, CSRF | `certificates.views.certificate_toggle_active` | `302` → `certificates:list` |
+| `/certificates/<int:pk>/delete/` | `certificates:delete` | `POST` | `@login_required`, `@require_POST`, CSRF | `certificates.views.certificate_delete` | `302` → `certificates:list` |
+
+### 4.2 Neue Route in `v0.1.0` (`AP-8`, Phase 4.7)
+
+| Pfad | URL-Name | Methode | Schutz | View / Ziel | Antwortverhalten |
+|---|---|---|---|---|---|
+| `/mail-import/gmail/run/` | `mail_import:run-gmail` | `POST` | `@login_required`, `@require_POST`, CSRF | `mail_import.views.run_gmail_import` | Führt `import_gmail_jobs()` (`max_results=25`) aus, setzt Flash-Message (`success`/`warning`/`error`), `302` → sicheres `next` oder `jobs:list` |
+
+### 4.3 Geplante Routen in `v0.2.0` (`AP-10`, `AP-12`)
+
+| Pfad | URL-Name | Methoden | Zielversion | Zweck |
+|---|---|---|---|---|
+| `/applications/<int:pk>/edit/` | `applications:update` | `GET`/`POST` | `v0.2.0` (`AP-10`/`AP-11`) | Bearbeitung von `status`, `cv`, `cover_letter`, `certificates`, `notes`, `submitted_at` |
+| `/jobs/new/` | `jobs:create` | `GET`/`POST` | `v0.2.0` (`AP-12`) | Manuelles Anlegen eines `JobOffer` |
+| `/jobs/<int:pk>/edit/` | `jobs:update` | `GET`/`POST` | `v0.2.0` (`AP-12`) | Bearbeiten eines `JobOffer` in der Web-UI |
+
+---
+
+## 5. Datei- & Media-Architektur
+
+- **Speicherort:** `MEDIA_ROOT = BASE_DIR / "media"` (`documents/%Y/%m/` und `certificates/%Y/%m/`).
+- **Entwicklungs-Serving:** In `config/urls.py` nur bei `DEBUG = True` aktiv; alle regulären Downloads durchlaufen jedoch verpflichtend die `@login_required`-Views `documents:download` bzw. `certificates:download`, die per `FileResponse(..., as_attachment=True)` ausliefern.
+- **Validierungskette:**
+  1. **Model-Ebene:** `FileExtensionValidator` (`.docx` bzw. `.pdf`).
+  2. **Form-Ebene (`clean_file`):**
+     - `DocumentForm`: Dateiendung `.docx`, Größe `<= 10 MB`, `ZipFile`-Prüfung auf `[Content_Types].xml` und `word/document.xml`.
+     - `CertificateForm`: Dateiendung `.pdf`, Größe `<= 15 MB`, Magic-Bytes-Prüfung `header == b"%PDF-"`; zusätzlich `clean()`-Check `expires_at >= issued_at`.
+- **Storage-Hygiene:** Bei Datei-Austausch in `*_update` wird die alte Datei nach erfolgreichem `form.save()` über `storage.delete(old_file_name)` entfernt. Bei `*_delete` wird erst der DB-Datensatz und danach die physische Datei gelöscht.
+
+---
+
+## 6. Zielarchitektur `config/settings.py` (`AP-9`)
+
+Bis zum Abschluss von `v0.1.0` ist `config/settings.py` wie folgt auf `.env`-gestützte, lokalisiert deutsche Konfiguration umzustellen:
+
+- `SECRET_KEY`: Aus `os.getenv("DJANGO_SECRET_KEY")` lesen (kein hartcodiertes Produktiv-/Repo-Secret; im reinen Debug-Modus optional definierter Dev-Fallback oder expliziter Startfehler bei fehlendem Key).
+- `DEBUG`: Aus `os.getenv("DJANGO_DEBUG", "False")` mittels Bool-Parsing (`"true"`, `"1"`, `"yes"`).
+- `ALLOWED_HOSTS`: Aus `os.getenv("DJANGO_ALLOWED_HOSTS", "127.0.0.1,localhost")` kommagetrennt geparst.
+- `LANGUAGE_CODE = "de-de"` und `TIME_ZONE = "Europe/Berlin"` (`USE_I18N = True`, `USE_TZ = True`).
+- Datenbank weiterhin PostgreSQL über `DATABASE_NAME`, `DATABASE_USER`, `DATABASE_PASSWORD`, `DATABASE_HOST`, `DATABASE_PORT` mit `TEST["NAME"] = "test_career_hub"`.

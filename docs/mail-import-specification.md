@@ -1,17 +1,20 @@
 # 📬 Technische Spezifikation: Mail-Import-Pipeline (Phase 4.5 – 4.7)
 
-> **Status:** Bereit für Entwicklung (Definition of Ready erfüllt)  
-> **Zielversion:** `v0.1.0`  
-> **Betroffene App:** `mail_import` (Integration mit `jobs.models.JobOffer`)
+> **Status:** Bereit für Umsetzung (`AP-6`, `AP-7`, `AP-8` — Definition of Ready erfüllt)
+> **Zielversion:** `v0.1.0`
+> **Betroffene App:** `mail_import` (Integration mit `jobs.models.JobOffer` und UI-Trigger in `jobs`)
+> **Verknüpfte ADRs:** [ADR-002](adr.md#adr-002), [ADR-003](adr.md#adr-003), [ADR-004](adr.md#adr-004), [ADR-005](adr.md#adr-005), [ADR-006](adr.md#adr-006), [ADR-010](adr.md#adr-010)
 
 ---
 
 ## 1. Zielsetzung & Kontext
 
-Career Hub importiert Stellenangebote automatisiert aus einem Gmail-Postfach (Read-Only OAuth) in die lokale PostgreSQL-Datenbank (`JobOffer`). Für `v0.1.0` werden genau zwei Eingangswege unterstützt:
+Career Hub importiert Stellenangebote automatisiert aus einem Gmail-Postfach (Read-Only OAuth 2.0) in die lokale PostgreSQL-Datenbank (`JobOffer`). Für `v0.1.0` werden genau zwei Eingangswege unterstützt:
 
 1. **Direkte XING-Jobnewsletter in Gmail** unter dem Label `CareerHub/Newsletter/XING` (Absender `jobs@mail.xing.com`).
 2. **Manuell von WEB.DE weitergeleitete Stellenmails & Job-Digests** unter dem Label `CareerHub/Jobs` (insbesondere weitergeleitete LinkedIn-Jobbenachrichtigungen sowie klassische Einzelstellen-Mails).
+
+Der Import wird in `v0.1.0` sowohl über das **Management Command (`import_gmail_jobs`)** als auch über einen **Web-UI-Import-Button** in `/jobs/` (`POST /mail-import/gmail/run/`) ausgelöst. Beide Einstiegspunkte rufen exakt denselben Orchestrierungs-Service auf (`ADR-006`).
 
 ---
 
@@ -19,57 +22,221 @@ Career Hub importiert Stellenangebote automatisiert aus einem Gmail-Postfach (Re
 
 ```mermaid
 flowchart TD
-    G["Gmail API (read-only)"] --> R1["Route 1: CareerHub/Jobs (MailType.JOB)"]
+    CLI["CLI: manage.py import_gmail_jobs"] --> ORCH["Orchestrierungs-Service: import_gmail_jobs()"]
+    UI["Web-UI: POST /mail-import/gmail/run/"] --> ORCH
+
+    ORCH --> G["GmailProvider (Read-Only OAuth v1, Service-Caching)"]
+    G --> R1["Route 1: CareerHub/Jobs (MailType.JOB)"]
     G --> R2["Route 2: CareerHub/Newsletter/XING (MailType.NEWSLETTER)"]
 
-    R1 --> M1["Metadaten-Analyse: Ursprungs-Postfach (web.de vs. googlemail.com) & Portal-Erkennung"]
-    R2 --> M2["Metadaten-Analyse: source = xing, source_mailbox = googlemail.com"]
+    R1 --> M1["Metadaten-Analyse: source_mailbox (web.de vs. googlemail.com) & Portal"]
+    R2 --> M2["Metadaten-Analyse: source = xing, source_mailbox = Gmail-Empfänger"]
 
     M1 -->|"LinkedIn-Digest erkannt"| LP["LinkedIn Multi-Job-Parser (1 Mail = N Jobs)"]
+    M1 -->|"XING-Weiterleitung erkannt"| XP
     M1 -->|"Klassische Einzelmail"| GP["Generic Mail Parser (1 Mail = 1 Job)"]
     M2 --> XP["XING Newsletter Parser (1 Mail = N Jobs)"]
 
-    LP --> ID["URL-Kanonisierung & Deterministische source_message_id"]
+    LP --> ID["URL-Kanonisierung, Feld-Kappung & source_message_id"]
     GP --> ID
     XP --> ID
 
     ID --> CL["Keyword-Classifier (JobCategory)"]
     CL --> IM["Duplikatsicherer Importer (get_or_create via source_message_id)"]
     IM --> DB[("PostgreSQL: JobOffer")]
+    IM --> SUM["GmailImportSummary (Zähler & Fehlerliste)"]
 ```
 
 ---
 
-## 3. Übergreifende Design-Entscheidungen (ADR-Zusammenfassung)
+## 3. Übergreifende Design-Entscheidungen (Verbindlich)
 
 | Nr. | Thema | Entscheidung | Begründung |
 |---|---|---|---|
-| **D1** | **Duplikatschutz (`source_message_id`) bei Multi-Job-Mails** | **Nachrichtenübergreifend pro Stelle eindeutig** über kanonische Portal-Job-ID (z. B. `linkedin:<job_id>`, `xing:<job_id_oder_hash>`), Fallback `<normalized_message_id>#<index>` ($\le 255$ Zeichen). | Verhindert sowohl Duplikate beim erneuten Einlesen derselben Mail als auch doppelte Einträge, wenn XING oder LinkedIn dieselbe Stelle an Folgetagen erneut empfehlen. |
-| **D2** | **Weitergeleitete Portal-Mails in `CareerHub/Jobs`** | **Multi-Job-Extraktion (alle enthaltenen Stellen)** statt nur Betreff-Stelle. | Weitergeleitete LinkedIn-Mails (selbst mit Einzelstellen-Betreff wie `Wg: Firma stellt ein: ...`) enthalten im Body einen vollständigen Digest mit bis zu 6 relevanten Stellen. |
-| **D3** | **Belegung von `source` und `source_mailbox`** | `source_mailbox` speichert das **ursprüngliche Postfach** (`dominik.fluechter@web.de` bei Weiterleitung von WEB.DE, sonst die Gmail-Empfängeradresse). `source` speichert das **erkannte Portal** (`xing`, `linkedin`, Fallback `email`). | Macht den bestehenden UI-Filter „Postfach“ in `/jobs/` für `web.de` vs. `googlemail.com` nutzbar und zeigt das Herkunftsportal in der Detailansicht an. |
-| **D4** | **Auslöser der Automatisierung (`v0.1.0`)** | **Orchestrierungs-Service + Django Management Command (`import_gmail_jobs`)**, fehlertolerante Batch-Verarbeitung ohne UI-Template-Änderungen. | Schlanker, automatisierbarer und isoliert testbarer Backend-Abschluss für Phase 4.7. |
+| **D1** (`ADR-003`) | **Duplikatschutz (`source_message_id`) bei Multi-Job-Mails** | **Nachrichtenübergreifend pro Stelle eindeutig** über kanonische Portal-Job-ID (`linkedin:<job_id>`, `xing:<slug_oder_hash>`), Fallback `<normalized_message_id>` bzw. `<normalized_message_id>#<index>` ($\le 255$ Zeichen). | Verhindert Duplikate sowohl beim erneuten Einlesen derselben Mail als auch bei wiederholten Portal-Empfehlungen an Folgetagen. |
+| **D2** (`ADR-004`) | **Weitergeleitete Portal-Mails in `CareerHub/Jobs`** | **Multi-Job-Extraktion (alle enthaltenen Stellen)** statt nur Betreff-Stelle. | Weitergeleitete LinkedIn-Mails (selbst mit Einzelstellen-Betreff wie `Wg: Firma stellt ein: ...`) enthalten im Body einen Digest mit bis zu 6 Stellen. |
+| **D3** (`ADR-005`) | **Belegung von `source` und `source_mailbox`** | `source_mailbox` speichert das **ursprüngliche Postfach** (`@web.de`-Adresse bei Weiterleitung, sonst Gmail-Empfängeradresse). `source` speichert das **erkannte Portal** (`xing`, `linkedin`, Fallback `email`). | Macht den UI-Filter „Postfach“ in `/jobs/` für `web.de` vs. `googlemail.com` nutzbar und zeigt das Herkunftsportal im Badge/Detail an. |
+| **D4** (`ADR-006`) | **Auslöser der Automatisierung (`v0.1.0`)** | **Dualer Trigger über gemeinsamen Service:** Orchestrierungs-Service (`gmail_importer.py`) + Management Command (`import_gmail_jobs`) **und** Web-UI-Import-Button (`POST /mail-import/gmail/run/`). | Bietet sowohl skriptbare CLI-Ausführung als auch komfortablen Ein-Klick-Import in `/jobs/` ohne Duplizierung der Importlogik. |
 
 ---
 
-## 4. Phase 4.5 – Gmail Label Routing & Herkunfts-Metadaten
+## 4. Phase 4.5 – Gmail Label Routing & Herkunfts-Metadaten (`AP-6`)
 
-- **Standard-Label für Einzelstellen / Weiterleitungen:** `CareerHub/Jobs` (`label:CareerHub/Jobs`, `MailType.JOB`)
-- **Newsletter-Routen:** Über aktive `NewsletterProvider` (`CareerHub/Newsletter/XING`, Query: `label:CareerHub/Newsletter/XING from:jobs@mail.xing.com`, `MailType.NEWSLETTER`)
-- **`source_mailbox`:** `@web.de`-Adresse bei Weiterleitung von WEB.DE, sonst Gmail-Empfängeradresse aus `Delivered-To` / `To` (Fallback: `mailbox`-Argument).
-- **`source`:** `"xing"`, `"linkedin"` oder `"email"`.
+### 4.1 Erweiterung `mail_import/providers/config.py`
+
+Bestehende Typen (`MailProvider`, `MailType`, `NewsletterProvider`, `NEWSLETTER_PROVIDERS`) bleiben vollständig rückwärtskompatibel erhalten. Ergänzt werden:
+
+- **Konstanten:**
+  - `JOBS_GMAIL_LABEL = "CareerHub/Jobs"`
+  - `JOBS_GMAIL_QUERY = f"label:{JOBS_GMAIL_LABEL}"`
+- **Route-Modell (`GmailRoute`):**
+  ```python
+  @dataclass(frozen=True, slots=True)
+  class GmailRoute:
+      key: str
+      mail_type: MailType
+      gmail_label: str
+      gmail_query: str
+      parser: str | None = None
+      default_source: str = "email"
+  ```
+- **Helper-Funktionen:**
+  - `get_jobs_gmail_route() -> GmailRoute`: Liefert die Standard-Route für `CareerHub/Jobs` (`key="jobs"`, `mail_type=MailType.JOB`, `gmail_label="CareerHub/Jobs"`, `gmail_query="label:CareerHub/Jobs"`, `parser=None`, `default_source="email"`).
+  - `build_gmail_routes(*, provider_key: str | None = None, jobs_only: bool = False) -> tuple[GmailRoute, ...]`:
+    - `provider_key` angegeben und `jobs_only=True` → `ValueError` (bzw. im CLI `CommandError`).
+    - `provider_key` angegeben → genau die Route des aktiven `NewsletterProvider` (`mail_type=MailType.NEWSLETTER`, `default_source=provider.key`).
+    - `jobs_only=True` → nur `(get_jobs_gmail_route(),)`.
+    - Standard (`provider_key=None, jobs_only=False`) → `(get_jobs_gmail_route(),)` gefolgt von allen aktiven Gmail-`NewsletterProvider`-Routen (`get_newsletter_providers_for_mail_provider(MailProvider.GMAIL)`).
+
+### 4.2 Verbesserung `mail_import/providers/gmail.py`
+
+- **Service-Caching:** `GmailProvider` hält eine optionale interne `_service`-Instanz (oder wiederverwendeten Client in `build_service()`), sodass bei einem Batch mit 25+ Nachrichten nicht für jede `get_raw_message()`-Abfrage erneut `authenticate()` und `discovery.build(...)` ausgeführt werden.
+- **Konfigurationspfade:** Standardpfade bleiben `BASE_DIR / ".secrets/gmail-credentials.json"` und `BASE_DIR / ".secrets/gmail-token.json"`, überschreibbar über Django-Settings bzw. `.env` (`GMAIL_CREDENTIALS_PATH`, `GMAIL_TOKEN_PATH`).
+- **Scope:** Ausschließlich `https://www.googleapis.com/auth/gmail.readonly`.
+
+### 4.3 Herkunfts-Metadaten (`source_mailbox` & `source`)
+
+1. **`detect_source_mailbox(message: EmailMessage, *, default_mailbox: str = "") -> str`:**
+   - Prüft in folgender Prioritätsreihenfolge auf gültige `@web.de`-E-Mail-Adresse (case-insensitiv normalisiert via `casefold()`):
+     1. Weiterleitungs-Header (`X-Forwarded-For`, `X-Original-To`, `Resent-From`, `Reply-To`, `From` falls `@web.de`).
+     2. Weiterleitungs-Block im Text-/HTML-Body (z. B. `An: ...@web.de`, `To: ...@web.de`, `Gesendet von ...@web.de`, `Von: ...@web.de` innerhalb typischer `Wg:`/`Fwd:`-Headerzeilen).
+   - Wird keine `@web.de`-Adresse gefunden: Auslesen des Gmail-Empfängers aus `Delivered-To`, danach `To` (erste gültige E-Mail-Adresse via `email.utils.getaddresses`), danach `default_mailbox`.
+   - Ergebnis ist immer eine normalisierte E-Mail-Adresse (wenn weder Header noch `default_mailbox` vorhanden sind, `ValueError`).
+2. **`detect_job_source(message: EmailMessage, body: str, html_body: str = "", default_source: str = "email") -> str`:**
+   - Erkennt `"linkedin"`, wenn Links/Text auf `linkedin.com/jobs` oder `linkedin.com/comm/jobs` verweisen oder `From`/Weiterleitungs-Absender `linkedin.com` enthält.
+   - Erkennt `"xing"`, wenn `default_source == "xing"`, `From`/Weiterleitungs-Absender `xing.com` enthält oder Links/Text auf `xing.com/jobs` verweisen.
+   - Fallback: `default_source` (Standard `"email"`).
 
 ---
 
-## 5. Phase 4.6 – Multi-Job- & Newsletter-Parser (XING & LinkedIn)
+## 5. Phase 4.6 – Multi-Job- & Newsletter-Parser (`AP-7`)
 
-- **LinkedIn:** Extraktion aller `/jobs/view/<id>`- bzw. `/comm/jobs/view/<id>`-Stellenblöcke inkl. `Unternehmen · Standort`, kanonische URL `https://www.linkedin.com/jobs/view/<id>/`, `source_message_id = "linkedin:<id>"`.
-- **XING:** Zweistufige Extraktion (HTML & Text) für `xing.com/jobs/...`-Stellen, kanonische URL ohne Tracking-Parameter, `source_message_id = "xing:<slug_oder_hash>"` ($\le 255$ Zeichen).
-- **Classifier:** Ergänzung von `"testmanager"` und `"test manager"` in `JobCategory.SOFTWARE_TESTER`.
-- **Einzelmail-Fallback:** Bereinigung von `Wg:` / `Fwd:` (inkl. `\u00a0`) sowie `<Unternehmen> stellt ein: <Jobtitel>`.
+### 5.1 Öffentliche Parser-Schnittstelle & Rückwärtskompatibilität
+
+- `ParsedJobEmail` erhält optional `source: str = "email"` (Default `"email"`, damit bestehende Konstruktoren/Tests unverändert bleiben).
+- **Neue Multi-Job-Funktion:**
+  ```python
+  def parse_jobs_from_email_bytes(
+      raw_message: bytes,
+      *,
+      mailbox: str = "",
+      default_source: str = "email",
+      parser_hint: str | None = None,
+  ) -> list[ParsedJobEmail]:
+  ```
+- **Bestehende Funktion `parse_email_bytes(raw_message: bytes, *, mailbox: str) -> ParsedJobEmail`:** Bleibt vollständig kompatibel für alle bestehenden Unit-Tests (`test_parser.py`, `test_importer.py`) und liefert das erste Element aus dem Einzelmail-/Multi-Job-Parsing bzw. wirft bei fehlender `Message-ID`, fehlendem `Subject` oder fehlendem `Date`-Header die dokumentierten `ValueError`-Meldungen.
+
+### 5.2 LinkedIn Multi-Job-Parser
+
+- **Erkennung:** `parser_hint == "linkedin"` oder Vorkommen von `linkedin.com/(?:comm/)?jobs/view/<digits>` in HTML-Ankern oder Plaintext.
+- **Extraktion pro Stellenblock:**
+  - **Job-ID:** Numerische `<id>` aus `/jobs/view/<id>` bzw. `/comm/jobs/view/<id>`.
+  - **Kanonische `job_url`:** `https://www.linkedin.com/jobs/view/<id>/` (ohne Query-Tracking-Parameter wie `trk`, `refId`, `trackingId`).
+  - **Kanonische `source_message_id`:** `f"linkedin:{job_id}"`.
+  - **Titel, Unternehmen, Standort:** Aus Link-Text bzw. direkt angrenzenden Textzeilen (typisches LinkedIn-Muster: Zeile 1 = `title`, Zeile 2 = `Unternehmen · Standort` oder `Unternehmen - Standort` bzw. getrennte Zeilen; HTML-Entities decodiert, Whitespaces normalisiert).
+  - **Deduplizierung innerhalb derselben Mail:** Kommt dieselbe `<id>` mehrfach (z. B. Titel-Link + Button-Link „Job ansehen“), wird pro `<id>` genau **ein** `ParsedJobEmail` mit den vollständigsten Metadaten erzeugt.
+  - **`source`:** `"linkedin"`.
+
+### 5.3 XING Newsletter- & Weiterleitungs-Parser
+
+- **Erkennung:** `parser_hint == "xing"` oder Vorkommen von `xing.com/jobs/` in HTML-Ankern oder Plaintext.
+- **Zweistufige Extraktion:**
+  1. **HTML-Anker-Extraktion (primär):** Durchsuchen von `<a href="...">` mit `xing.com/jobs/...` inklusive umliegendem Block-Kontext (Titel, Unternehmen, Standort).
+  2. **Plaintext-Fallback (sekundär):** Falls kein HTML vorhanden ist oder HTML keine Treffer liefert, Extraktion aus `text/plain` anhand von `xing.com/jobs/...`-URLs und direkt vorangehenden Zeilen.
+- **URL-Kanonisierung:** Entfernen von Tracking-Parametern (`utm_*`, `sc_src`, `sc_lid`, `sc_uid`, `xng_*`, Fragmenten); Schema + Host + Pfad normalisiert (`https://www.xing.com/jobs/...`).
+- **Kanonische `source_message_id`:**
+  - Extrahierter Pfad-Slug (z. B. `muenchen-python-developer-123456` → `"xing:<slug>"`), kleingeschrieben.
+  - Überschreitet `"xing:<slug>"` 255 Zeichen (oder ist kein eindeutiger Slug ermittelbar), wird deterministisch `f"xing:{hashlib.sha256(canonical_url.encode('utf-8')).hexdigest()[:32]}"` verwendet.
+- **`source`:** `"xing"`.
+
+### 5.4 Einzelmail-Fallback & Feldlängen-Schutz
+
+- **Betreff-Bereinigung im Einzelmail-Fallback:**
+  - Entfernt führende Weiterleitungs-/Antwort-Präfixe (`Wg:`, `Fwd:`, `Aw:`, `Re:`) einschließlich geschützter Leerzeichen (`\u00a0`) und optionaler Zähler (`Re[2]:`).
+  - Entfernt bestehende Präfixe `Job:`, `Stellenangebot:`, `Jobangebot:`, `Vacancy:`.
+  - Erkennt das Portal-Muster `<Unternehmen> stellt ein: <Jobtitel>` (falls kein explizites Body-Label vorhanden ist, wird `<Unternehmen>` als `company`-Fallback und `<Jobtitel>` als `title` übernommen).
+- **Fallback-ID bei Mehrfach-Extraktion ohne Portal-ID:**
+  - `1` Job → `<normalized_message_id>` (gekürzt auf ≤ 255 Zeichen; bei Überlänge SHA-256-Hash-Suffix).
+  - `N > 1` Jobs → `f"{normalized_message_id}#{index}"` (1-basiert; falls > 255 Zeichen, deterministischer Hash + `#<index>` mit garantiert ≤ 255 Zeichen).
+- **Verbindliche Längen-Kappung vor DB-Speicherung (`JobOffer`-Schutz):**
+  - `title` ≤ 255 Zeichen
+  - `company` ≤ 255 Zeichen
+  - `location` ≤ 255 Zeichen
+  - `source` ≤ 100 Zeichen
+  - `source_message_id` ≤ 255 Zeichen
+  - `job_url` ≤ 1000 Zeichen (bei Überschreitung leeren statt DB-`DataError`)
+
+### 5.5 Classifier-Erweiterung (`mail_import/services/classifier.py`)
+
+- In `CATEGORY_KEYWORDS[JobCategory.SOFTWARE_TESTER]` werden folgende Keywords ergänzt:
+  - `"testmanager"`
+  - `"test manager"`
+- Bewertungslogik bleibt unverändert: Treffer im `title` = `+3`, Treffer im `body` = `+1`, bei Gesamtscore `0` → `JobCategory.OTHER`.
 
 ---
 
-## 6. Phase 4.7 – Gmail → `JobOffer` Automatisierung (Service & CLI)
+## 6. Phase 4.7 – Gmail → `JobOffer` Automatisierung (`AP-8`: Service, CLI & UI-Trigger)
 
-- **Batch-Import-Service:** Fehlertoleranter Abruf und Import über `CareerHub/Jobs` und aktive Gmail-`NewsletterProvider` mit `GmailImportSummary` (`processed_messages`, `extracted_jobs`, `created_jobs`, `skipped_duplicates`, `failed_messages`).
-- **Management Command:** `uv run python manage.py import_gmail_jobs` mit `--max-results`, `--provider` und `--jobs-only`.
+### 6.1 Orchestrierungs-Service (`mail_import/services/gmail_importer.py`)
+
+- **Ergebnis-Dataclass:**
+  ```python
+  @dataclass(frozen=True, slots=True)
+  class GmailImportSummary:
+      processed_messages: int = 0
+      extracted_jobs: int = 0
+      created_jobs: int = 0
+      skipped_duplicates: int = 0
+      failed_messages: int = 0
+      errors: tuple[str, ...] = ()
+  ```
+- **Signatur:**
+  ```python
+  def import_gmail_jobs(
+      *,
+      provider_client: GmailProvider | None = None,
+      max_results: int = 25,
+      provider_key: str | None = None,
+      jobs_only: bool = False,
+      default_mailbox: str = "",
+  ) -> GmailImportSummary:
+  ```
+- **Ablauf & Fehlertoleranz:**
+  1. Routen über `build_gmail_routes(provider_key=provider_key, jobs_only=jobs_only)` bestimmen.
+  2. Standard-`GmailProvider` über `settings.BASE_DIR / ".secrets/..."` (bzw. konfigurierte Env-Pfade) initialisieren, falls `provider_client is None`.
+  3. Pro Route `iter_message_ids(query=route.gmail_query, max_results=max_results)` aufrufen (Route-/Auth-Initialisierungsfehler wie fehlendes `gmail-credentials.json` werden nach außen propagiert, damit CLI bzw. UI klar melden können).
+  4. Pro Nachricht `get_raw_message(message_id)` → `parse_jobs_from_email_bytes(...)` → `import_parsed_job(..., source=parsed.source)`.
+  5. Tritt bei einer einzelnen Nachricht eine Exception auf (z. B. fehlender `Date`-Header, defektes MIME, einzelne HTTP-Abfrage fehlgeschlagen), wird `failed_messages += 1`, eine kurze Fehlermeldung in `errors` protokolliert (`logging.warning`) und der Batch mit der nächsten Nachricht fortgesetzt.
+
+### 6.2 Management Command (`mail_import/management/commands/import_gmail_jobs.py`)
+
+- **Aufruf:** `uv run python manage.py import_gmail_jobs [Optionen]`
+- **Optionen:**
+  - `--max-results <int>`: Maximale Nachrichten pro Route (Default: `25`; Wert `<= 0` → `CommandError`).
+  - `--provider <key>`: Importiert nur diesen aktiven `NewsletterProvider` (z. B. `xing`; unbekannter/deaktivierter Key → `CommandError`).
+  - `--jobs-only`: Importiert ausschließlich die Route `CareerHub/Jobs`.
+  - `--mailbox <email>`: Optionaler Fallback für `source_mailbox`, falls weder Weiterleitungs- noch Empfänger-Header ermittelt werden können.
+- **Validierung:** Gleichzeitige Angabe von `--provider` und `--jobs-only` wird mit `CommandError` abgelehnt.
+- **Ausgabe & Exit-Code:**
+  - Gibt strukturierte Zusammenfassung aus (`Verarbeitete Mails`, `Erkannte Stellen`, `Neu erstellt`, `Duplikate übersprungen`, `Fehlerhafte Mails`).
+  - Einzelne `failed_messages > 0` geben eine Warnung aus, beenden das Kommando aber normal (Exit-Code `0`), damit bereits erstellte Stellen erhalten bleiben.
+  - Fehlende Credentials / ungültige Optionen / fatale API-Fehler lösen `CommandError` aus (Exit-Code `!= 0`).
+
+### 6.3 Web-UI-Import-Button (`mail_import/views.py`, `mail_import/urls.py`, `config/urls.py`, `jobs/job_list.html`)
+
+- **URL:** `path("mail-import/", include("mail_import.urls"))` → `path("gmail/run/", views.run_gmail_import, name="run-gmail")`.
+- **View `run_gmail_import(request)`:**
+  - Dekoratoren: `@login_required` und `@require_POST`.
+  - Ruft `import_gmail_jobs(max_results=25)` auf.
+  - **Meldungslogik (Django Messages):**
+    - Normaler Lauf: `messages.success(request, f"Gmail-Import abgeschlossen: {summary.created_jobs} neue Stellen importiert, {summary.skipped_duplicates} Duplikate übersprungen ({summary.processed_messages} Mails geprüft).")`
+    - Falls `summary.failed_messages > 0`: zusätzlich `messages.warning(request, f"{summary.failed_messages} E-Mail(s) konnten nicht verarbeitet werden.")`
+    - Bei `FileNotFoundError` / `ValueError` / Gmail-API-/Transportfehler: `messages.error(request, ...)` (kein unbehandelter HTTP `500`, keine sensiblen Stacktraces oder Tokenpfade nach außen).
+  - **Redirect:** Sicheres `next`-Ziel über `url_has_allowed_host_and_scheme(...)`, Fallback `redirect("jobs:list")`.
+- **UI-Einbindung:** Siehe [ui-design-specification.md](ui-design-specification.md#3-spezifikation-des-v01-gmail-import-buttons-ap-8).
+
+---
+
+## 7. Abnahme- & Testkriterien (Phasen 4.5 – 4.7)
+
+Die detaillierte Testmatrix ist in [testing-and-qa.md](testing-and-qa.md) festgelegt. Zusammenfassend müssen nach Umsetzung von `AP-6`, `AP-7` und `AP-8` sämtliche Unit-Tests ohne Live-Gmail-Zugriff laufen, `uv run python manage.py check` fehlerfrei bleiben und alle 75 bestehenden Tests weiterhin grün sein.
