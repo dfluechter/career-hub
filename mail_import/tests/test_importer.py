@@ -262,3 +262,43 @@ class JobImporterTests(TestCase):
             job.job_url,
             "https://jobs.example.com/python",
         )
+
+    def test_cross_message_canonical_id_prevents_duplicate_job(self):
+        first = import_parsed_job(
+            ParsedJobEmail(
+                message_id="linkedin:4496281588",
+                mailbox="dominik@web.de",
+                sender="jobs@linkedin.com",
+                subject="Digest 1",
+                title="Software Test Engineer",
+                company="Latchform",
+                location="Köln",
+                body="QA",
+                job_url="https://www.linkedin.com/jobs/view/4496281588/",
+                received_at=datetime(2026, 12, 3, 11, 0, tzinfo=timezone.utc),
+                category=JobCategory.SOFTWARE_TESTER,
+                source="linkedin",
+            )
+        )
+        second = import_parsed_job(
+            ParsedJobEmail(
+                message_id="linkedin:4496281588",
+                mailbox="dominik@googlemail.com",
+                sender="jobs@linkedin.com",
+                subject="Digest 2",
+                title="Anderer Titel",
+                company="Latchform",
+                location="Köln",
+                body="QA",
+                job_url="https://www.linkedin.com/jobs/view/4496281588/",
+                received_at=datetime(2026, 12, 4, 11, 0, tzinfo=timezone.utc),
+                category=JobCategory.SOFTWARE_TESTER,
+                source="linkedin",
+            )
+        )
+
+        self.assertTrue(first.created)
+        self.assertFalse(second.created)
+        self.assertEqual(first.job.pk, second.job.pk)
+        self.assertEqual(first.job.source, "linkedin")
+        self.assertEqual(JobOffer.objects.count(), 1)

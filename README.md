@@ -263,7 +263,7 @@ Die vollständigen Projektanforderungen, Architektur- und Betriebsvorgaben liege
 
 ## 🧪 Tests
 
-Nach Änderungen immer den tatsächlich aktuellen Teststand ermitteln (verifizierte Baseline: **75 Tests**):
+Nach Änderungen immer den tatsächlich aktuellen Teststand ermitteln (verifizierte Baseline: **118 Tests**):
 
 ```powershell
 uv run python manage.py check
@@ -323,12 +323,12 @@ Phase 4.1  Mail-Parser / Classifier         ✅
 Phase 4.2  Duplikatsicherer Importer        ✅
 Phase 4.3  Gmail OAuth                      ✅
 Phase 4.4  Gmail API read-only              ✅
-Phase 4.5  Gmail Label Routing (AP-6)       ⏳
+Phase 4.5  Gmail Label Routing (AP-6)       ✅
            ├── CareerHub/Jobs
            └── CareerHub/Newsletter/XING
-Phase 4.6  Multi-Job-Parser & Classifier    ⏳ (AP-7)
-Phase 4.7  Gmail → JobOffer (CLI & UI)      ⏳ (AP-8)
-Hardening  Settings (.env, de-de) & Hygiene ⏳ (AP-9)
+Phase 4.6  Multi-Job-Parser & Classifier    ✅ (AP-7)
+Phase 4.7  Gmail → JobOffer (CLI & UI)      ✅ (AP-8)
+Hardening  Settings (.env, de-de) & Hygiene ✅ (AP-9)
 ```
 
 ## 🔒 Vor jedem Push

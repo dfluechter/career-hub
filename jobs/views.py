@@ -6,6 +6,11 @@ from django.http import HttpResponseBadRequest
 from django.shortcuts import get_object_or_404, redirect, render
 from django.views.decorators.http import require_POST
 
+from mail_import.providers.config import (
+    MailProvider,
+    get_newsletter_providers_for_mail_provider,
+)
+
 from .models import JobCategory, JobOffer, JobStatus
 
 
@@ -58,6 +63,9 @@ def job_list(request):
         "categories": JobCategory.choices,
         "statuses": JobStatus.choices,
         "mailboxes": mailboxes,
+        "gmail_newsletter_providers": get_newsletter_providers_for_mail_provider(
+            MailProvider.GMAIL,
+        ),
         "filters": {
             "q": query,
             "category": category,

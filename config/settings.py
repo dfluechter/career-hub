@@ -13,22 +13,80 @@ https://docs.djangoproject.com/en/5.2/ref/settings/
 from pathlib import Path
 import os
 
+from django.core.exceptions import ImproperlyConfigured
 from dotenv import load_dotenv
 
 
 BASE_DIR = Path(__file__).resolve().parent.parent
 
 load_dotenv(BASE_DIR / ".env")
+
+
+def parse_bool(value: str | None, *, default: bool = False) -> bool:
+    """Konvertiert einen Umgebungsvariablen-String in einen Wahrheitswert."""
+
+    if value is None:
+        return default
+
+    normalized = value.strip().casefold()
+
+    if normalized in {"1", "true", "yes", "on"}:
+        return True
+
+    if normalized in {"0", "false", "no", "off"}:
+        return False
+
+    return default
+
+
+def parse_allowed_hosts(
+    value: str | None,
+    *,
+    default: tuple[str, ...] = ("127.0.0.1", "localhost"),
+) -> list[str]:
+    """Parst kommagetrennte Hostnamen aus einer Umgebungsvariable."""
+
+    if value is None:
+        return list(default)
+
+    hosts = [
+        host.strip()
+        for host in value.split(",")
+        if host.strip()
+    ]
+
+    return hosts or list(default)
+
+
+def resolve_secret_key(value: str | None, *, debug: bool) -> str:
+    """Liefert den Secret Key aus der Umgebung oder einen Dev-Fallback."""
+
+    cleaned = (value or "").strip()
+
+    if cleaned:
+        return cleaned
+
+    if debug:
+        return "django-insecure-local-dev-only-key"
+
+    raise ImproperlyConfigured(
+        "DJANGO_SECRET_KEY muss gesetzt sein, wenn DJANGO_DEBUG=False ist."
+    )
+
+
 # Quick-start development settings - unsuitable for production
 # See https://docs.djangoproject.com/en/5.2/howto/deployment/checklist/
 
-# SECURITY WARNING: keep the secret key used in production secret!
-SECRET_KEY = 'django-insecure-o^g%$)j=r46_=*9d2g#_@_x0+hqf3zyel#27hthaxo@mp9dhrt'
-
 # SECURITY WARNING: don't run with debug turned on in production!
-DEBUG = True
+DEBUG = parse_bool(os.getenv("DJANGO_DEBUG"), default=False)
 
-ALLOWED_HOSTS = []
+# SECURITY WARNING: keep the secret key used in production secret!
+SECRET_KEY = resolve_secret_key(
+    os.getenv("DJANGO_SECRET_KEY"),
+    debug=DEBUG,
+)
+
+ALLOWED_HOSTS = parse_allowed_hosts(os.getenv("DJANGO_ALLOWED_HOSTS"))
 
 
 # Application definition
@@ -123,9 +181,9 @@ AUTH_PASSWORD_VALIDATORS = [
 # Internationalization
 # https://docs.djangoproject.com/en/5.2/topics/i18n/
 
-LANGUAGE_CODE = 'en-us'
+LANGUAGE_CODE = "de-de"
 
-TIME_ZONE = 'UTC'
+TIME_ZONE = "Europe/Berlin"
 
 USE_I18N = True
 
@@ -152,3 +210,13 @@ LOGOUT_REDIRECT_URL = "/accounts/login/"
 
 MEDIA_URL = "/media/"
 MEDIA_ROOT = BASE_DIR / "media"
+
+GMAIL_CREDENTIALS_PATH = Path(
+    os.getenv("GMAIL_CREDENTIALS_PATH")
+    or (BASE_DIR / ".secrets" / "gmail-credentials.json")
+)
+GMAIL_TOKEN_PATH = Path(
+    os.getenv("GMAIL_TOKEN_PATH")
+    or (BASE_DIR / ".secrets" / "gmail-token.json")
+)
+GMAIL_DEFAULT_MAILBOX = os.getenv("GMAIL_DEFAULT_MAILBOX", "").strip()

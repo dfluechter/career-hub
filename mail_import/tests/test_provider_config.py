@@ -3,11 +3,16 @@ from unittest.mock import patch
 from django.test import SimpleTestCase
 
 from mail_import.providers.config import (
+    JOBS_GMAIL_LABEL,
+    JOBS_GMAIL_QUERY,
+    GmailRoute,
     MailProvider,
     MailType,
     NEWSLETTER_PROVIDERS,
     NewsletterProvider,
+    build_gmail_routes,
     get_active_newsletter_providers,
+    get_jobs_gmail_route,
     get_newsletter_provider,
     get_newsletter_providers_for_mail_provider,
 )
@@ -284,6 +289,70 @@ class NewsletterProviderTests(SimpleTestCase):
                 provider_keys,
             )
 
+
+class GmailRoutingTests(SimpleTestCase):
+    def test_get_jobs_gmail_route(self):
+        route = get_jobs_gmail_route()
+
+        self.assertIsInstance(route, GmailRoute)
+        self.assertEqual(route.key, "jobs")
+        self.assertEqual(route.mail_type, MailType.JOB)
+        self.assertEqual(route.gmail_label, JOBS_GMAIL_LABEL)
+        self.assertEqual(route.gmail_query, JOBS_GMAIL_QUERY)
+        self.assertIsNone(route.parser)
+        self.assertEqual(route.default_source, "email")
+
+    def test_build_gmail_routes_default_includes_jobs_and_xing(self):
+        routes = build_gmail_routes()
+
+        self.assertEqual([route.key for route in routes], ["jobs", "xing"])
+        self.assertEqual(routes[0].mail_type, MailType.JOB)
+        self.assertEqual(routes[1].mail_type, MailType.NEWSLETTER)
+        self.assertEqual(routes[1].parser, "xing")
+        self.assertEqual(routes[1].default_source, "xing")
+
+    def test_build_gmail_routes_jobs_only(self):
+        routes = build_gmail_routes(jobs_only=True)
+
+        self.assertEqual(len(routes), 1)
+        self.assertEqual(routes[0].key, "jobs")
+
+    def test_build_gmail_routes_for_specific_provider(self):
+        routes = build_gmail_routes(provider_key="XING")
+
+        self.assertEqual(len(routes), 1)
+        self.assertEqual(routes[0].key, "xing")
+        self.assertEqual(routes[0].mail_type, MailType.NEWSLETTER)
+
+    def test_build_gmail_routes_rejects_provider_and_jobs_only(self):
+        with self.assertRaisesMessage(
+            ValueError,
+            "Die Optionen --provider und --jobs-only dürfen nicht kombiniert werden.",
+        ):
+            build_gmail_routes(provider_key="xing", jobs_only=True)
+
+    def test_build_gmail_routes_rejects_non_gmail_provider(self):
+        webde_provider = NewsletterProvider(
+            key="jobware",
+            name="Jobware",
+            sender="jobs@jobware.de",
+            mail_provider=MailProvider.WEBDE,
+            gmail_label="CareerHub/Newsletter/Jobware",
+            parser="jobware",
+            active=True,
+        )
+
+        with patch.dict(
+            NEWSLETTER_PROVIDERS,
+            {"jobware": webde_provider},
+            clear=False,
+        ):
+            with self.assertRaisesMessage(
+                ValueError,
+                "Newsletter-Anbieter nutzt nicht Gmail: jobware",
+            ):
+                build_gmail_routes(provider_key="jobware")
+
     def test_disabled_provider_is_not_returned_for_mail_provider(self):
         disabled_provider = NewsletterProvider(
             key="disabled",
@@ -319,3 +388,67 @@ class NewsletterProviderTests(SimpleTestCase):
                 "disabled",
                 provider_keys,
             )
+
+
+class GmailRoutingTests(SimpleTestCase):
+    def test_get_jobs_gmail_route(self):
+        route = get_jobs_gmail_route()
+
+        self.assertIsInstance(route, GmailRoute)
+        self.assertEqual(route.key, "jobs")
+        self.assertEqual(route.mail_type, MailType.JOB)
+        self.assertEqual(route.gmail_label, JOBS_GMAIL_LABEL)
+        self.assertEqual(route.gmail_query, JOBS_GMAIL_QUERY)
+        self.assertIsNone(route.parser)
+        self.assertEqual(route.default_source, "email")
+
+    def test_build_gmail_routes_default_includes_jobs_and_xing(self):
+        routes = build_gmail_routes()
+
+        self.assertEqual([route.key for route in routes], ["jobs", "xing"])
+        self.assertEqual(routes[0].mail_type, MailType.JOB)
+        self.assertEqual(routes[1].mail_type, MailType.NEWSLETTER)
+        self.assertEqual(routes[1].parser, "xing")
+        self.assertEqual(routes[1].default_source, "xing")
+
+    def test_build_gmail_routes_jobs_only(self):
+        routes = build_gmail_routes(jobs_only=True)
+
+        self.assertEqual(len(routes), 1)
+        self.assertEqual(routes[0].key, "jobs")
+
+    def test_build_gmail_routes_for_specific_provider(self):
+        routes = build_gmail_routes(provider_key="XING")
+
+        self.assertEqual(len(routes), 1)
+        self.assertEqual(routes[0].key, "xing")
+        self.assertEqual(routes[0].mail_type, MailType.NEWSLETTER)
+
+    def test_build_gmail_routes_rejects_provider_and_jobs_only(self):
+        with self.assertRaisesMessage(
+            ValueError,
+            "Die Optionen --provider und --jobs-only dürfen nicht kombiniert werden.",
+        ):
+            build_gmail_routes(provider_key="xing", jobs_only=True)
+
+    def test_build_gmail_routes_rejects_non_gmail_provider(self):
+        webde_provider = NewsletterProvider(
+            key="jobware",
+            name="Jobware",
+            sender="jobs@jobware.de",
+            mail_provider=MailProvider.WEBDE,
+            gmail_label="CareerHub/Newsletter/Jobware",
+            parser="jobware",
+            active=True,
+        )
+
+        with patch.dict(
+            NEWSLETTER_PROVIDERS,
+            {"jobware": webde_provider},
+            clear=False,
+        ):
+            with self.assertRaisesMessage(
+                ValueError,
+                "Newsletter-Anbieter nutzt nicht Gmail: jobware",
+            ):
+                build_gmail_routes(provider_key="jobware")

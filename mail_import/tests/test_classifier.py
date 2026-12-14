@@ -49,6 +49,16 @@ class JobClassifierTests(SimpleTestCase):
             JobCategory.SOFTWARE_TESTER,
         )
 
+    def test_software_tester_recognizes_testmanager_variants(self):
+        self.assertEqual(
+            classify_job("Testmanager (m/w/d)", "Qualitätssicherung"),
+            JobCategory.SOFTWARE_TESTER,
+        )
+        self.assertEqual(
+            classify_job("Senior Test Manager", "ISTQB"),
+            JobCategory.SOFTWARE_TESTER,
+        )
+
     def test_it_technician(self):
         result = classify_job(
             "IT Support Mitarbeiter",

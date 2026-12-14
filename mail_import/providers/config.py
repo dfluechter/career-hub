@@ -2,6 +2,10 @@ from dataclasses import dataclass
 from enum import StrEnum
 
 
+JOBS_GMAIL_LABEL = "CareerHub/Jobs"
+JOBS_GMAIL_QUERY = f"label:{JOBS_GMAIL_LABEL}"
+
+
 class MailProvider(StrEnum):
     GMAIL = "gmail"
     WEBDE = "webde"
@@ -10,6 +14,19 @@ class MailProvider(StrEnum):
 class MailType(StrEnum):
     JOB = "job"
     NEWSLETTER = "newsletter"
+
+
+@dataclass(
+    frozen=True,
+    slots=True,
+)
+class GmailRoute:
+    key: str
+    mail_type: MailType
+    gmail_label: str
+    gmail_query: str
+    parser: str | None = None
+    default_source: str = "email"
 
 
 @dataclass(
@@ -121,3 +138,69 @@ def get_newsletter_providers_for_mail_provider(
             and provider.mail_provider == mail_provider
         )
     )
+
+
+def get_jobs_gmail_route() -> GmailRoute:
+    """Liefert die Standard-Gmail-Route für manuell freigegebene Stellen."""
+
+    return GmailRoute(
+        key="jobs",
+        mail_type=MailType.JOB,
+        gmail_label=JOBS_GMAIL_LABEL,
+        gmail_query=JOBS_GMAIL_QUERY,
+        parser=None,
+        default_source="email",
+    )
+
+
+def _route_from_newsletter_provider(
+    provider: NewsletterProvider,
+) -> GmailRoute:
+    if provider.mail_provider != MailProvider.GMAIL:
+        raise ValueError(
+            f"Newsletter-Anbieter nutzt nicht Gmail: {provider.key}"
+        )
+
+    return GmailRoute(
+        key=provider.key,
+        mail_type=MailType.NEWSLETTER,
+        gmail_label=provider.gmail_label,
+        gmail_query=provider.gmail_query,
+        parser=provider.parser,
+        default_source=provider.key,
+    )
+
+
+def build_gmail_routes(
+    *,
+    provider_key: str | None = None,
+    jobs_only: bool = False,
+) -> tuple[GmailRoute, ...]:
+    """Erstellt die aktiven Gmail-Import-Routen je nach Filteroption."""
+
+    normalized_provider = (
+        provider_key.strip()
+        if provider_key is not None
+        else ""
+    )
+
+    if normalized_provider and jobs_only:
+        raise ValueError(
+            "Die Optionen --provider und --jobs-only dürfen nicht kombiniert werden."
+        )
+
+    if normalized_provider:
+        provider = get_newsletter_provider(normalized_provider)
+        return (_route_from_newsletter_provider(provider),)
+
+    if jobs_only:
+        return (get_jobs_gmail_route(),)
+
+    newsletter_routes = tuple(
+        _route_from_newsletter_provider(provider)
+        for provider in get_newsletter_providers_for_mail_provider(
+            MailProvider.GMAIL,
+        )
+    )
+
+    return (get_jobs_gmail_route(), *newsletter_routes)

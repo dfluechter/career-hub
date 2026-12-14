@@ -1,7 +1,7 @@
 # 🧪 Teststrategie, Baseline & Qualitätssicherung – Career Hub
 
 > **Dokumenttyp:** Verbindliche QA- und Testspezifikation
-> **Verifizierte Baseline:** **75 Tests bestanden (`OK`)** — Stand Commit `052faed`
+> **Verifizierte Baseline:** **118 Tests bestanden (`OK`)** — Stand Umsetzung `AP-6` bis `AP-9`
 > **Test-Datenbank:** PostgreSQL (`test_career_hub`, benötigt `CREATEDB` für `career_hub_user`)
 
 ---
@@ -20,9 +20,9 @@
 
 ---
 
-## 2. Verifizierte Test-Baseline (`75 Tests`)
+## 2. Verifizierte Test-Baseline (`118 Tests`)
 
-Zuletzt ausgeführt und bestätigt auf Commit `052faed`:
+Zuletzt ausgeführt und bestätigt nach Umsetzung von `AP-6` bis `AP-9`:
 
 ```powershell
 uv run python manage.py check
@@ -35,12 +35,16 @@ uv run python manage.py test jobs applications documents certificates dashboard 
 | `applications.tests` | `4` | `Application`-Erstellung & Default-Status, `applications:create` setzt `JobStatus.PREPARING`, Duplikatschutz (`get_or_create`), Login-Pflicht |
 | `documents.tests` | `6` | Login-Pflicht, DOCX-Upload, Ablehnung ungültiger Dateien, Deaktivierung, geschützter Download (`FileResponse`), Löschen inkl. Datei-Entfernung |
 | `certificates.tests` | `12` | Login-Pflicht, PDF-Upload, Signatur-/Extension-Validierung, `expires_at < issued_at`-Ablehnung, De-/Reaktivierung, Download, Löschen, Filter (`category`, `q`, `state`) |
-| `dashboard.tests` | `2` | Login-Pflicht, vollständige Zähler inkl. `certificate_count` & Verlinkung auf `certificates:list` |
-| `mail_import.tests.test_classifier` | `6` | Textnormalisierung & Klassifizierung für alle 5 `JobCategory`-Werte |
-| `mail_import.tests.test_importer` | `7` | `Message-ID`-Normalisierung, `JobOffer`-Anlage, case-insensitiver Duplikatschutz, kein Überschreiben bestehender Jobs, `import_email_bytes` |
-| `mail_import.tests.test_parser` | `6` | Plaintext-/HTML-Parsing, Betreff-Fallback, Pflichtheader-Validierung (`Message-ID`, `Subject`, `Date`) |
-| `mail_import.tests.test_provider_config` | `19` | `MailProvider`, `MailType`, `NewsletterProvider` (Immutability, `gmail_query`, Lookup, Active/Disabled-Filter, Gmail vs. WEB.DE) |
-| **Gesamt** | **`75`** | **`Ran 75 tests` — `OK` (`manage.py check`: 0 issues)** |
+| `dashboard.tests` | `7` | Login-Pflicht, Zähler inkl. `certificate_count`, `ProjectSettingsTests` (`de-de`, `Europe/Berlin`, `parse_bool`, `parse_allowed_hosts`, `resolve_secret_key`, Hygiene-Check) |
+| `mail_import.tests.test_classifier` | `7` | Textnormalisierung & Klassifizierung für alle 5 `JobCategory`-Werte inkl. `testmanager` / `test manager` |
+| `mail_import.tests.test_gmail_provider` | `5` | `GmailProvider` Service-Caching, Pagination via `nextPageToken`, non-interaktives `GmailAuthRequiredError` & `FileNotFoundError` |
+| `mail_import.tests.test_gmail_importer` | `3` | Batch-Import über beide Routen, Duplikat-Überspringen beim zweiten Lauf, Per-Mail-Fehlertoleranz, Validierung `max_results <= 0` |
+| `mail_import.tests.test_import_command` | `5` | CLI `import_gmail_jobs` Defaults, Optionen (`--max-results`, `--provider`, `--jobs-only`, `--mailbox`), Warnungen & `CommandError`-Fälle |
+| `mail_import.tests.test_importer` | `8` | `Message-ID`-Normalisierung, `JobOffer`-Anlage, case-insensitiver & nachrichtenübergreifender Duplikatschutz (`linkedin:<id>`), kein Überschreiben |
+| `mail_import.tests.test_parser` | `15` | Plaintext-/HTML-Parsing, `detect_source_mailbox`, `detect_job_source`, LinkedIn-Digest, XING HTML & Plaintext + Hash-ID, Newsletter-0-Job-Schutz, Betreffbereinigung & Feld-Kappung |
+| `mail_import.tests.test_provider_config` | `24` | `MailProvider`, `MailType`, `NewsletterProvider`, `GmailRoute`, `get_jobs_gmail_route`, `build_gmail_routes` |
+| `mail_import.tests.test_views` | `9` | UI-Formular auf `/jobs/`, `POST /mail-import/gmail/run/` (`all`/`jobs`/`provider:xing`, ungültiger Scope, `GET` → 405, Login-Pflicht, Open-Redirect-Schutz, `warning`/`error`-Messages) |
+| **Gesamt** | **`118`** | **`Ran 118 tests` — `OK` (`manage.py check`: 0 issues)** |
 
 ---
 

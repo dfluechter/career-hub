@@ -41,6 +41,8 @@ CATEGORY_KEYWORDS = {
         "testautomatisierung",
         "test automation",
         "quality engineer",
+        "testmanager",
+        "test manager",
     ),
 
     JobCategory.IT_TECHNICIAN: (

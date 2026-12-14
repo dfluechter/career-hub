@@ -1,8 +1,8 @@
 # 🗺️ Roadmap, Arbeitspakete & Release-Plan – Career Hub
 
 > **Dokumenttyp:** Verbindlicher Umsetzungs- und Meilensteinplan
-> **Aktueller Stand:** Basis-Commit `052faed` (`AP-1` bis `AP-5` abgeschlossen; `75 Tests` bestanden)
-> **Nächstes Ziel:** Abschluss Release **`v0.1.0`** (`AP-6` bis `AP-9`), danach Ausbau **`v0.2.0`** (`AP-10` bis `AP-13`)
+> **Aktueller Stand:** `AP-1` bis `AP-9` Code & Tests umgesetzt (**118 Tests** bestanden)
+> **Nächstes Ziel:** Manuelle OAuth-Token-Erneuerung & Live-Import-Abnahme für **`v0.1.0`**, danach Ausbau **`v0.2.0`** (`AP-10` bis `AP-13`)
 
 ---
 
@@ -15,10 +15,10 @@
 | Phase 3 | `Application`-Verwaltung, `Document`-Verwaltung (`.docx`), `Certificate`-Verwaltung (`.pdf`) | ✅ Abgeschlossen |
 | Phase 4.1 – 4.4 | `mail_import`: MIME-Parser, Keyword-Classifier, duplikatsicherer Importer, `NewsletterProvider`-Config, Gmail OAuth Read-Only | ✅ Abgeschlossen |
 | `AP-5` | UI/UX-Integration Zertifikate in Dashboard & Navigation, Dark-UI-Login, `job.source`-Badge, initialer Spec-Stand | ✅ Abgeschlossen (`052faed`) |
-| **Phase 4.5 (`AP-6`)** | **Gmail Label Routing & Herkunfts-Metadaten** | ⏳ Offen (`v0.1.0`) |
-| **Phase 4.6 (`AP-7`)** | **Multi-Job- & Newsletter-Parser (LinkedIn & XING) + Classifier-Update** | ⏳ Offen (`v0.1.0`) |
-| **Phase 4.7 (`AP-8`)** | **Batch-Service, CLI `import_gmail_jobs` & Web-UI-Import-Button** | ⏳ Offen (`v0.1.0`) |
-| **Hardening (`AP-9`)** | **`.env`-Settings (`SECRET_KEY`, `DEBUG`, `ALLOWED_HOSTS`), `de-de`/`Europe/Berlin` & Altlasten-Bereinigung** | ⏳ Offen (`v0.1.0`) |
+| **Phase 4.5 (`AP-6`)** | **Gmail Label Routing & Herkunfts-Metadaten** | ✅ Abgeschlossen |
+| **Phase 4.6 (`AP-7`)** | **Multi-Job- & Newsletter-Parser (LinkedIn & XING) + Classifier-Update** | ✅ Abgeschlossen |
+| **Phase 4.7 (`AP-8`)** | **Batch-Service, CLI `import_gmail_jobs` & Web-UI-Import-Button** | ✅ Abgeschlossen |
+| **Hardening (`AP-9`)** | **`.env`-Settings (`SECRET_KEY`, `DEBUG`, `ALLOWED_HOSTS`), `de-de`/`Europe/Berlin` & Altlasten-Bereinigung** | ✅ Abgeschlossen |
 | `v0.2.0` (`AP-10`–`AP-13`) | Web-UI-Bearbeitung Bewerbungen, Zertifikats-Zuordnung, manuelles Job-CRUD, weitere verifizierte Provider | 📋 Geplant |
 
 ---
@@ -89,7 +89,7 @@ Release `v0.1.0` gilt erst als abgenommen, wenn **alle** folgenden Punkte erfül
 3. `uv run python manage.py test jobs applications documents certificates dashboard mail_import` läuft vollständig ohne übersprungene Tests durch.
 4. `git check-ignore .env`, `git check-ignore .secrets` und `git check-ignore media` bestätigen den Ausschluss sensibler Daten.
 5. `git diff --check` meldet keine Whitespace- oder Konfliktfehler.
-6. Ein einmaliger End-to-End-Import über den UI-Button auf `/jobs/` und über `uv run python manage.py import_gmail_jobs` zeigt bei direkter Wiederholung `0` neu angelegte Duplikate.
+6. Ein einmaliger End-to-End-Import über den UI-Button auf `/jobs/` und über `uv run python manage.py import_gmail_jobs` zeigt bei direkter Wiederholung `0` neu angelegte Duplikate *(Hinweis: Nach Ablauf des lokalen OAuth-Tokens muss der Nutzer diesen ersten Browser-Consent-Lauf einmalig lokal im Terminal anstoßen).*
 
 ---
 

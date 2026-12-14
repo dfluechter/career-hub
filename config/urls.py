@@ -28,6 +28,10 @@ urlpatterns = [
         "certificates/",
         include("certificates.urls"),
     ),
+    path(
+        "mail-import/",
+        include("mail_import.urls"),
+    ),
 ]
 
 if settings.DEBUG:

@@ -71,15 +71,15 @@ Folgende Pfade enthalten lokale Zugangsdaten, Nutzerdateien oder Runtime-Daten u
 | `GMAIL_TOKEN_PATH` | Nein | `.secrets/gmail-token.json` | Optionaler Pfad zum Gmail-OAuth-Token |
 | `GMAIL_DEFAULT_MAILBOX` | Nein | `""` | Optionaler Fallback für `source_mailbox` |
 
-### 3.2 Verbindliche Änderungen in `config/settings.py` & `.env.example` (`AP-9`)
+### 3.2 Umgesetzte Änderungen in `config/settings.py` & `.env.example` (`AP-9`)
 
-Im aktuellen Ausgangsstand (`052faed`) sind in `config/settings.py` noch Startprojekt-Defaults enthalten (`SECRET_KEY` hartcodiert, `DEBUG = True` hartcodiert, `ALLOWED_HOSTS = []`, `LANGUAGE_CODE = 'en-us'`, `TIME_ZONE = 'UTC'`). Für `AP-9` gilt verbindlich:
+Im Rahmen von `AP-9` wurde `config/settings.py` vollständig auf `.env`-gestützte, deutsche Konfiguration umgestellt:
 
-1. `SECRET_KEY` aus `os.getenv("DJANGO_SECRET_KEY")` laden (ohne hartes Repo-Secret; bei fehlendem Wert im Nicht-Debug-Betrieb Fehler auslösen).
-2. `DEBUG` aus `os.getenv("DJANGO_DEBUG", "False")` als Boolean auswerten.
-3. `ALLOWED_HOSTS` aus `os.getenv("DJANGO_ALLOWED_HOSTS", "127.0.0.1,localhost")` kommagetrennt laden.
-4. `LANGUAGE_CODE = "de-de"` und `TIME_ZONE = "Europe/Berlin"` setzen (`USE_I18N = True`, `USE_TZ = True`).
-5. `.env.example` entsprechend um `DJANGO_ALLOWED_HOSTS=127.0.0.1,localhost` (und ggf. optionale `GMAIL_*`-Hinweise) ergänzen.
+1. `SECRET_KEY` wird über `resolve_secret_key(os.getenv("DJANGO_SECRET_KEY"), debug=DEBUG)` geladen (lokaler Dev-Fallback bei `DEBUG=True`; `ImproperlyConfigured` bei `DEBUG=False` und leerem Key).
+2. `DEBUG` wird über `parse_bool(os.getenv("DJANGO_DEBUG"), default=False)` geladen.
+3. `ALLOWED_HOSTS` wird über `parse_allowed_hosts(os.getenv("DJANGO_ALLOWED_HOSTS"), default=("127.0.0.1", "localhost"))` geladen.
+4. `LANGUAGE_CODE = "de-de"` und `TIME_ZONE = "Europe/Berlin"` (`USE_I18N = True`, `USE_TZ = True`).
+5. `GMAIL_CREDENTIALS_PATH`, `GMAIL_TOKEN_PATH` und `GMAIL_DEFAULT_MAILBOX` sind konfigurierbar hinterlegt; `.env.example` wurde entsprechend ergänzt.
 
 ---
 
@@ -158,12 +158,12 @@ pg_restore -U career_hub_user -h localhost -d career_hub --clean --if-exists ".\
 
 ---
 
-## 6. Repository-Hygiene & Altlasten-Bereinigung (`AP-9`)
+## 6. Repository-Hygiene & Altlasten-Bereinigung (`AP-9` umgesetzt)
 
-Für einen sauberen `v0.1.0`-Abschluss sind folgende Altlasten verbindlich zu entfernen:
+Folgende Altlasten wurden für den `v0.1.0`-Abschluss vollständig aus dem Repository entfernt:
 
-| Datei / Artefakt | Grund der Entfernung | Nachweis |
+| Datei / Artefakt | Grund der Entfernung | Status |
 |---|---|---|
-| `dashboard/templates/dashboard/landing.html` | Ungenutzter englischer CDN-Prototyp, verstößt gegen `ADR-009` | Keine Referenzen in Views/URLs/Tests |
-| `image.png` (im Repository-Root) | Redundante Altdatei; Hero-Bild liegt unter `docs/images/career-hub-hero.png` | `README.md` nutzt `docs/images/career-hub-hero.png` |
-| `db.sqlite3` (lokale 0-Byte-Datei) | Überbleibsel ohne Nutzung; DB ist ausschließlich PostgreSQL | `config/settings.py` nutzt `postgresql` |
+| `dashboard/templates/dashboard/landing.html` | Ungenutzter englischer CDN-Prototyp, verstößt gegen `ADR-009` | Entfernt (`AP-9`) |
+| `image.png` (im Repository-Root) | Redundante Altdatei; Hero-Bild liegt unter `docs/images/career-hub-hero.png` | Entfernt (`AP-9`) |
+| `db.sqlite3` (lokale 0-Byte-Datei) | Überbleibsel ohne Nutzung; DB ist ausschließlich PostgreSQL | Entfernt (`AP-9`) |

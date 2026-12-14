@@ -1,6 +1,6 @@
 # 📬 Technische Spezifikation: Mail-Import-Pipeline (Phase 4.5 – 4.7)
 
-> **Status:** Bereit für Umsetzung (`AP-6`, `AP-7`, `AP-8` — Definition of Ready erfüllt)
+> **Status:** Umgesetzt (`AP-6`, `AP-7`, `AP-8` — `v0.1.0`)
 > **Zielversion:** `v0.1.0`
 > **Betroffene App:** `mail_import` (Integration mit `jobs.models.JobOffer` und UI-Trigger in `jobs`)
 > **Verknüpfte ADRs:** [ADR-002](adr.md#adr-002), [ADR-003](adr.md#adr-003), [ADR-004](adr.md#adr-004), [ADR-005](adr.md#adr-005), [ADR-006](adr.md#adr-006), [ADR-010](adr.md#adr-010)
@@ -90,7 +90,7 @@ Bestehende Typen (`MailProvider`, `MailType`, `NewsletterProvider`, `NEWSLETTER_
 
 ### 4.2 Verbesserung `mail_import/providers/gmail.py`
 
-- **Service-Caching:** `GmailProvider` hält eine optionale interne `_service`-Instanz (oder wiederverwendeten Client in `build_service()`), sodass bei einem Batch mit 25+ Nachrichten nicht für jede `get_raw_message()`-Abfrage erneut `authenticate()` und `discovery.build(...)` ausgeführt werden.
+- **Service-Caching & Non-Interactive Mode:** `GmailProvider` hält eine gecachte `_service`-Instanz (über `build_service(force_refresh=False)`), unterstützt Pagination über `nextPageToken` in `iter_message_ids()` und besitzt `interactive: bool = True`. Im non-interaktiven Modus (`interactive=False` für Web-UI) startet kein blockierender Browser-Consent-Flow; stattdessen wird bei fehlendem/widerrufenem Token `GmailAuthRequiredError` geworfen.
 - **Konfigurationspfade:** Standardpfade bleiben `BASE_DIR / ".secrets/gmail-credentials.json"` und `BASE_DIR / ".secrets/gmail-token.json"`, überschreibbar über Django-Settings bzw. `.env` (`GMAIL_CREDENTIALS_PATH`, `GMAIL_TOKEN_PATH`).
 - **Scope:** Ausschließlich `https://www.googleapis.com/auth/gmail.readonly`.
 
@@ -122,8 +122,11 @@ Bestehende Typen (`MailProvider`, `MailType`, `NewsletterProvider`, `NEWSLETTER_
       mailbox: str = "",
       default_source: str = "email",
       parser_hint: str | None = None,
+      allow_generic_fallback: bool = True,
   ) -> list[ParsedJobEmail]:
   ```
+  - Bei `MailType.JOB` (`allow_generic_fallback=True`) greift bei 0 Portal-Treffern der Einzelmail-Fallback (`1 Mail = 1 Job`).
+  - Bei `MailType.NEWSLETTER` (`allow_generic_fallback=False`) löst 0 erkannte Portal-Jobs `ValueError("Keine Stellenangebote im Newsletter erkannt.")` aus, damit keine generischen Newsletter-Betreffe als Stellen gespeichert werden.
 - **Bestehende Funktion `parse_email_bytes(raw_message: bytes, *, mailbox: str) -> ParsedJobEmail`:** Bleibt vollständig kompatibel für alle bestehenden Unit-Tests (`test_parser.py`, `test_importer.py`) und liefert das erste Element aus dem Einzelmail-/Multi-Job-Parsing bzw. wirft bei fehlender `Message-ID`, fehlendem `Subject` oder fehlendem `Date`-Header die dokumentierten `ValueError`-Meldungen.
 
 ### 5.2 LinkedIn Multi-Job-Parser
@@ -227,11 +230,12 @@ Bestehende Typen (`MailProvider`, `MailType`, `NewsletterProvider`, `NEWSLETTER_
 - **URL:** `path("mail-import/", include("mail_import.urls"))` → `path("gmail/run/", views.run_gmail_import, name="run-gmail")`.
 - **View `run_gmail_import(request)`:**
   - Dekoratoren: `@login_required` und `@require_POST`.
-  - Ruft `import_gmail_jobs(max_results=25)` auf.
+  - Liest `scope` aus `request.POST.get("scope", "all")` (`"all"`, `"jobs"`, `"provider:<key>"`; ungültiger Wert → `messages.error` ohne Importlauf).
+  - Ruft `import_gmail_jobs(max_results=25, provider_key=..., jobs_only=..., interactive=False)` auf (automatischer Token-Refresh ja, kein blockierender Browser-Consent).
   - **Meldungslogik (Django Messages):**
     - Normaler Lauf: `messages.success(request, f"Gmail-Import abgeschlossen: {summary.created_jobs} neue Stellen importiert, {summary.skipped_duplicates} Duplikate übersprungen ({summary.processed_messages} Mails geprüft).")`
     - Falls `summary.failed_messages > 0`: zusätzlich `messages.warning(request, f"{summary.failed_messages} E-Mail(s) konnten nicht verarbeitet werden.")`
-    - Bei `FileNotFoundError` / `ValueError` / Gmail-API-/Transportfehler: `messages.error(request, ...)` (kein unbehandelter HTTP `500`, keine sensiblen Stacktraces oder Tokenpfade nach außen).
+    - Bei `GmailAuthRequiredError` / `FileNotFoundError` / `ValueError` / Gmail-API-/Transportfehler: `messages.error(request, ...)` (kein unbehandelter HTTP `500`, keine sensiblen Stacktraces oder Tokenpfade nach außen; bei abgelaufenem/fehlendem Token Hinweis auf einmaligen CLI-Aufruf).
   - **Redirect:** Sicheres `next`-Ziel über `url_has_allowed_host_and_scheme(...)`, Fallback `redirect("jobs:list")`.
 - **UI-Einbindung:** Siehe [ui-design-specification.md](ui-design-specification.md#3-spezifikation-des-v01-gmail-import-buttons-ap-8).
 
@@ -239,4 +243,4 @@ Bestehende Typen (`MailProvider`, `MailType`, `NewsletterProvider`, `NEWSLETTER_
 
 ## 7. Abnahme- & Testkriterien (Phasen 4.5 – 4.7)
 
-Die detaillierte Testmatrix ist in [testing-and-qa.md](testing-and-qa.md) festgelegt. Zusammenfassend müssen nach Umsetzung von `AP-6`, `AP-7` und `AP-8` sämtliche Unit-Tests ohne Live-Gmail-Zugriff laufen, `uv run python manage.py check` fehlerfrei bleiben und alle 75 bestehenden Tests weiterhin grün sein.
+Die detaillierte Testmatrix ist in [testing-and-qa.md](testing-and-qa.md) festgelegt. Alle Unit-, CLI- und UI-Tests für `AP-6`, `AP-7` und `AP-8` laufen ohne Live-Gmail-Zugriff und sind im Gesamtlauf (`118 Tests`) grün.

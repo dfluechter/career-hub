@@ -1,7 +1,7 @@
 # 🎨 UI/UX-Spezifikation & Design-Briefing – Career Hub
 
 > **Dokumenttyp:** Verbindliche UI/UX-Spezifikation
-> **Status:** Basis-UI (`AP-5`) umgesetzt (Commit `052faed`); Gmail-Import-Button (`AP-8`) für `v0.1.0` spezifiziert; Bearbeitungs-Views für `v0.2.0` geplant
+> **Status:** `v0.1.0`-UI vollständig umgesetzt (`AP-5` & `AP-8`-Import-Button); Bearbeitungs-Views für `v0.2.0` geplant
 > **Tech-Stack:** Django Templates + Tailwind CSS v4 (`django-tailwind-cli`, keine Runtime-CDNs)
 > **Design-Sprache:** Modernes Dark-UI (`Slate-950` / `Slate-900` mit `Blue-600`- & `Emerald-600`-Akzenten)
 
@@ -51,12 +51,13 @@ Gemäß `ADR-006` wird der Gmail-Import bereits in `v0.1.0` direkt aus der Web-U
 
 ### 3.1 Platzierung & Layout (`templates/jobs/job_list.html`)
 
-- Im Header von `templates/jobs/job_list.html` existiert bereits ein rechtsbündig flexfähiger Header-Container (`sm:flex sm:items-end sm:justify-between`).
-- Rechts neben dem Seitentitel `Stellenangebote` wird das Import-Formular platziert:
+- Im Header von `templates/jobs/job_list.html` existiert ein rechtsbündig flexfähiger Header-Container (`sm:flex sm:items-end sm:justify-between`).
+- Rechts neben dem Seitentitel `Stellenangebote` befindet sich das Import-Formular:
   - `<form method="post" action="{% url 'mail_import:run-gmail' %}">`
   - `{% csrf_token %}`
   - `<input type="hidden" name="next" value="{{ request.get_full_path }}">` (damit aktive Filter nach dem Import erhalten bleiben können, Fallback `jobs:list`).
-  - Submit-Button mit eindeutiger Beschriftung: **`Gmail-Import starten`** (Styling: `rounded-lg bg-blue-600 px-4 py-2.5 text-sm font-semibold text-white transition hover:bg-blue-500`, optional deaktiviert während des Submits per minimalem Inline-`onsubmit` zum Verhindern von Doppelklicks).
+  - Quellen-Auswahl `<select name="scope" aria-label="Import-Quelle">` mit den Optionen `all` (`Alle Quellen (Jobs & Newsletter)`), `jobs` (`Nur CareerHub/Jobs`) sowie dynamisch für jeden aktiven Gmail-Newsletter-Anbieter `provider:<key>` (`Nur <Name>-Newsletter`).
+  - Submit-Button **`Gmail-Import starten`** (inkl. Doppelklick-Schutz via `onsubmit` mit `disabled:pointer-events-none disabled:cursor-not-allowed disabled:opacity-60`).
 - **Optionaler Hinweis im Empty State:** Im Empty State von `job_list.html` bleibt der Hinweis auf Filteranpassung bzw. Import erhalten; der Header-Button ist immer erreichbar (auch bei `0` Stellen).
 
 ### 3.2 Rückmeldung & Fehlerdarstellung
@@ -103,6 +104,6 @@ Gemäß `ADR-006` wird der Gmail-Import bereits in `v0.1.0` direkt aus der Web-U
 - Fehlerboxen nutzen `role="alert"`; Statusmeldungen `role="status"` bzw. `aria-live="polite"`.
 - Externe Links nutzen `target="_blank" rel="noopener noreferrer"`.
 
-### 5.2 Zu entfernende Template-Altlast (`AP-9`)
+### 5.2 Entfernte Template-Altlast (`AP-9`)
 
-- Die Datei `dashboard/templates/dashboard/landing.html` stammt aus einem frühen, nicht eingebundenen Design-Entwurf (englische Sprache, Tailwind via CDN, Lucide via CDN, Demo-Kanban und fiktive IMAP-Metriken). Sie ist in keinem URL-Pattern oder View referenziert, widerspricht `ADR-009` und wird im Rahmen von `AP-9` ersatzlos gelöscht.
+- Die veraltete Prototyp-Datei `dashboard/templates/dashboard/landing.html` (englische Sprache, Tailwind/Lucide via CDN, Demo-Kanban) wurde im Rahmen von `AP-9` ersatzlos aus dem Repository entfernt.

@@ -1,12 +1,20 @@
 from datetime import datetime, timezone
+from pathlib import Path
 
+from django.conf import settings
 from django.contrib.auth import get_user_model
+from django.core.exceptions import ImproperlyConfigured
 from django.core.files.uploadedfile import SimpleUploadedFile
-from django.test import TestCase
+from django.test import SimpleTestCase, TestCase
 from django.urls import reverse
 
 from applications.models import Application
 from certificates.models import Certificate, CertificateCategory
+from config.settings import (
+    parse_allowed_hosts,
+    parse_bool,
+    resolve_secret_key,
+)
 from documents.models import Document, DocumentType
 from jobs.models import JobCategory, JobOffer
 
@@ -116,4 +124,48 @@ class DashboardViewTests(TestCase):
             response,
             reverse("certificates:list"),
         )
+
+
+class ProjectSettingsTests(SimpleTestCase):
+    def test_german_localization_and_timezone_are_configured(self):
+        self.assertEqual(settings.LANGUAGE_CODE, "de-de")
+        self.assertEqual(settings.TIME_ZONE, "Europe/Berlin")
+
+    def test_parse_bool_variants(self):
+        self.assertTrue(parse_bool("true"))
+        self.assertTrue(parse_bool("1"))
+        self.assertTrue(parse_bool("YES"))
+        self.assertFalse(parse_bool("false"))
+        self.assertFalse(parse_bool("0"))
+        self.assertFalse(parse_bool(None, default=False))
+        self.assertTrue(parse_bool("invalid", default=True))
+
+    def test_parse_allowed_hosts(self):
+        self.assertEqual(
+            parse_allowed_hosts(None),
+            ["127.0.0.1", "localhost"],
+        )
+        self.assertEqual(
+            parse_allowed_hosts(" 127.0.0.1 , localhost "),
+            ["127.0.0.1", "localhost"],
+        )
+
+    def test_resolve_secret_key_dev_fallback_and_strict_mode(self):
+        self.assertEqual(
+            resolve_secret_key("my-secret", debug=False),
+            "my-secret",
+        )
+        self.assertTrue(
+            resolve_secret_key("", debug=True).startswith("django-insecure-")
+        )
+        with self.assertRaises(ImproperlyConfigured):
+            resolve_secret_key("", debug=False)
+
+    def test_legacy_artifacts_are_removed(self):
+        base_dir = Path(settings.BASE_DIR)
+        self.assertFalse(
+            (base_dir / "dashboard" / "templates" / "dashboard" / "landing.html").exists()
+        )
+        self.assertFalse((base_dir / "image.png").exists())
+        self.assertFalse((base_dir / "db.sqlite3").exists())
 

@@ -44,17 +44,17 @@ flowchart TD
 
 | App / Paket | Verantwortlichkeit | Direkte Abhängigkeiten | Status |
 |---|---|---|---|
-| `config` | Projekt-Settings, Root-Routing, WSGI/ASGI | Alle `INSTALLED_APPS` | Hardening offen (`AP-9`) |
+| `config` | Projekt-Settings, Root-Routing, WSGI/ASGI | Alle `INSTALLED_APPS` | Umgesetzt (`AP-9`) |
 | `dashboard` | Aggregierte KPI-Übersicht, letzte 5 Stellen, Profil-Quicklinks | `jobs`, `applications`, `documents`, `certificates` | Umgesetzt (`AP-5`) |
-| `jobs` | `JobOffer`-Domäne, Suche, Filter, Pagination, Detail & Status-Update | Keine auf andere Fach-Apps | Umgesetzt (`v0.1` UI; `v0.2` CRUD) |
+| `jobs` | `JobOffer`-Domäne, Suche, Filter, Pagination, Detail & Status-Update | `mail_import.providers.config` (aktive Gmail-Provider für Scope-Dropdown) | Umgesetzt (`v0.1` UI; `v0.2` CRUD) |
 | `applications` | `Application`-Domäne (1:1 zu `JobOffer`), Anlage aus Job-Detail, Übersicht | `jobs`, `documents` (ab `v0.2`: `certificates`) | Umgesetzt (`v0.1` UI; `v0.2` Edit) |
 | `documents` | Verwaltung aktiver/inaktiver `.docx`-Lebensläufe & Anschreiben | Keine auf andere Fach-Apps | Umgesetzt |
 | `certificates` | Verwaltung aktiver/inaktiver `.pdf`-Zertifikate mit Metadaten | Keine auf andere Fach-Apps | Umgesetzt |
-| `mail_import` | Provider-Config, Gmail-Client, MIME-/Portal-Parser, Classifier, Importer, CLI & UI-Trigger | `jobs` | Phasen 4.1–4.4 ✅; 4.5–4.7 offen (`AP-6`–`AP-8`) |
+| `mail_import` | Provider-Config, Gmail-Client, MIME-/Portal-Parser, Classifier, Importer, CLI & UI-Trigger | `jobs` | Umgesetzt (`AP-6`–`AP-8`) |
 
 ### Verbindliche Abhängigkeitsregeln
 
-1. **Keine zyklischen App-Imports:** `jobs`, `documents` und `certificates` importieren **niemals** aus `applications`, `dashboard` oder `mail_import`.
+1. **Keine zyklischen App-Imports:** `documents` und `certificates` importieren **niemals** aus anderen Fach-Apps; `jobs` nutzt ausschließlich die zustandslose Provider-Registry `mail_import.providers.config` (`get_newsletter_providers_for_mail_provider`, `MailProvider`) zur Befüllung der Import-Auswahl.
 2. **Einseitige Kopplung `applications` → `jobs` / `documents`:** Nur `applications` referenziert `JobOffer` und `Document` (bzw. in `v0.2.0` `Certificate`). Im `jobs`-Template wird `job.application` ausschließlich über den Reverse-Accessor gelesen.
 3. **Orchestrierung ausschließlich über Services:** Sowohl das CLI (`import_gmail_jobs`) als auch die Web-View (`mail_import:run-gmail`) rufen denselben Service in `mail_import/services/` auf und enthalten selbst keine Parsing- oder Import-Logik.
 
@@ -238,11 +238,11 @@ erDiagram
 | `/certificates/<int:pk>/toggle-active/` | `certificates:toggle-active` | `POST` | `@login_required`, `@require_POST`, CSRF | `certificates.views.certificate_toggle_active` | `302` → `certificates:list` |
 | `/certificates/<int:pk>/delete/` | `certificates:delete` | `POST` | `@login_required`, `@require_POST`, CSRF | `certificates.views.certificate_delete` | `302` → `certificates:list` |
 
-### 4.2 Neue Route in `v0.1.0` (`AP-8`, Phase 4.7)
+### 4.2 Umgesetzte Route `mail_import` (`v0.1.0`, `AP-8`)
 
 | Pfad | URL-Name | Methode | Schutz | View / Ziel | Antwortverhalten |
 |---|---|---|---|---|---|
-| `/mail-import/gmail/run/` | `mail_import:run-gmail` | `POST` | `@login_required`, `@require_POST`, CSRF | `mail_import.views.run_gmail_import` | Führt `import_gmail_jobs()` (`max_results=25`) aus, setzt Flash-Message (`success`/`warning`/`error`), `302` → sicheres `next` oder `jobs:list` |
+| `/mail-import/gmail/run/` | `mail_import:run-gmail` | `POST` | `@login_required`, `@require_POST`, CSRF | `mail_import.views.run_gmail_import` | Parst `scope` (`all`/`jobs`/`provider:<key>`), führt `import_gmail_jobs(max_results=25, interactive=False)` aus, setzt Flash-Message (`success`/`warning`/`error`), `302` → sicheres `next` oder `jobs:list` |
 
 ### 4.3 Geplante Routen in `v0.2.0` (`AP-10`, `AP-12`)
 
@@ -267,11 +267,11 @@ erDiagram
 
 ---
 
-## 6. Zielarchitektur `config/settings.py` (`AP-9`)
+## 6. Konfiguration `config/settings.py` (`AP-9` umgesetzt)
 
-Bis zum Abschluss von `v0.1.0` ist `config/settings.py` wie folgt auf `.env`-gestützte, lokalisiert deutsche Konfiguration umzustellen:
+`config/settings.py` ist auf `.env`-gestützte, lokalisiert deutsche Konfiguration umgestellt:
 
-- `SECRET_KEY`: Aus `os.getenv("DJANGO_SECRET_KEY")` lesen (kein hartcodiertes Produktiv-/Repo-Secret; im reinen Debug-Modus optional definierter Dev-Fallback oder expliziter Startfehler bei fehlendem Key).
+- `SECRET_KEY`: Aus `os.getenv("DJANGO_SECRET_KEY")` via `resolve_secret_key` (Dev-Fallback bei `DEBUG=True`; `ImproperlyConfigured` bei `DEBUG=False` und leerem Key).
 - `DEBUG`: Aus `os.getenv("DJANGO_DEBUG", "False")` mittels Bool-Parsing (`"true"`, `"1"`, `"yes"`).
 - `ALLOWED_HOSTS`: Aus `os.getenv("DJANGO_ALLOWED_HOSTS", "127.0.0.1,localhost")` kommagetrennt geparst.
 - `LANGUAGE_CODE = "de-de"` und `TIME_ZONE = "Europe/Berlin"` (`USE_I18N = True`, `USE_TZ = True`).
