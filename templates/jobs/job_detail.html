@@ -493,6 +493,28 @@
                         {{ job.application.get_status_display }}
                     </p>
 
+                    <a
+                        href="{% url 'applications:update' job.application.pk %}?next={{ request.get_full_path|urlencode }}"
+                        class="
+                            mt-4
+                            inline-flex
+                            w-full
+                            items-center
+                            justify-center
+                            rounded-lg
+                            bg-blue-600
+                            px-4
+                            py-2.5
+                            text-sm
+                            font-semibold
+                            text-white
+                            transition
+                            hover:bg-blue-500
+                        "
+                    >
+                        Bewerbung bearbeiten
+                    </a>
+
                 </div>
 
             {% endif %}

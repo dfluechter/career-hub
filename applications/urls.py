@@ -17,4 +17,14 @@ urlpatterns = [
         views.application_create,
         name="create",
     ),
+    path(
+        "<int:pk>/edit/",
+        views.application_update,
+        name="update",
+    ),
+    path(
+        "<int:pk>/delete/",
+        views.application_delete,
+        name="delete",
+    ),
 ]

@@ -1,5 +1,7 @@
 from django.db import models
-from documents.models import Document
+
+from certificates.models import Certificate
+from documents.models import Document, DocumentType
 from jobs.models import JobOffer
 
 
@@ -21,8 +23,7 @@ class Application(models.Model):
         blank=True,
         on_delete=models.SET_NULL,
         limit_choices_to={
-            "document_type": "cv",
-            "active": True,
+            "document_type": DocumentType.CV,
         },
     )
 
@@ -34,9 +35,15 @@ class Application(models.Model):
         blank=True,
         on_delete=models.SET_NULL,
         limit_choices_to={
-            "document_type": "cover_letter",
-            "active": True,
+            "document_type": DocumentType.COVER_LETTER,
         },
+    )
+
+    certificates = models.ManyToManyField(
+        Certificate,
+        verbose_name="Zertifikate",
+        related_name="applications",
+        blank=True,
     )
     job = models.OneToOneField(
         JobOffer,

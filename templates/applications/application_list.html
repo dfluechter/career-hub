@@ -20,10 +20,174 @@ Bewerbungen | Career Hub
         </h1>
 
         <p class="mt-2 text-slate-400">
-            {{ application_count }} Bewerbungen
+            {% if application_count == 1 %}
+                1 Bewerbung
+            {% else %}
+                {{ application_count }} Bewerbungen
+            {% endif %}
         </p>
 
     </div>
+
+
+    <!-- Filters -->
+    <form
+        method="get"
+        class="
+            mb-6
+            rounded-2xl
+            border
+            border-slate-800
+            bg-slate-900
+            p-4
+        "
+    >
+
+        <div
+            class="
+                grid
+                gap-4
+                md:grid-cols-3
+            "
+        >
+
+            <div class="md:col-span-2">
+
+                <label
+                    for="q"
+                    class="
+                        mb-2
+                        block
+                        text-sm
+                        font-medium
+                        text-slate-300
+                    "
+                >
+                    Suche
+                </label>
+
+                <input
+                    id="q"
+                    name="q"
+                    type="search"
+                    value="{{ query }}"
+                    placeholder="Titel, Unternehmen, Standort oder Notizen ..."
+                    class="
+                        w-full
+                        rounded-lg
+                        border
+                        border-slate-700
+                        bg-slate-950
+                        px-3
+                        py-2.5
+                        text-sm
+                        text-slate-100
+                        placeholder:text-slate-600
+                        focus:border-blue-500
+                        focus:outline-none
+                    "
+                >
+
+            </div>
+
+
+            <div>
+
+                <label
+                    for="status"
+                    class="
+                        mb-2
+                        block
+                        text-sm
+                        font-medium
+                        text-slate-300
+                    "
+                >
+                    Status
+                </label>
+
+                <select
+                    id="status"
+                    name="status"
+                    class="
+                        w-full
+                        rounded-lg
+                        border
+                        border-slate-700
+                        bg-slate-950
+                        px-3
+                        py-2.5
+                        text-sm
+                        text-slate-100
+                        focus:border-blue-500
+                        focus:outline-none
+                    "
+                >
+
+                    <option value="">
+                        Alle Status
+                    </option>
+
+                    {% for value, label in statuses %}
+
+                        <option
+                            value="{{ value }}"
+                            {% if selected_status == value %}
+                                selected
+                            {% endif %}
+                        >
+                            {{ label }}
+                        </option>
+
+                    {% endfor %}
+
+                </select>
+
+            </div>
+
+        </div>
+
+
+        <div class="mt-4 flex flex-wrap gap-3">
+
+            <button
+                type="submit"
+                class="
+                    rounded-lg
+                    bg-blue-600
+                    px-4
+                    py-2.5
+                    text-sm
+                    font-semibold
+                    text-white
+                    transition
+                    hover:bg-blue-500
+                "
+            >
+                Filtern
+            </button>
+
+            <a
+                href="{% url 'applications:list' %}"
+                class="
+                    rounded-lg
+                    border
+                    border-slate-700
+                    px-4
+                    py-2.5
+                    text-sm
+                    text-slate-300
+                    transition
+                    hover:bg-slate-800
+                    hover:text-white
+                "
+            >
+                Zurücksetzen
+            </a>
+
+        </div>
+
+    </form>
 
 
     <!-- Applications -->
@@ -53,7 +217,7 @@ Bewerbungen | Career Hub
                 >
 
                     <!-- Job information -->
-                    <div class="min-w-0">
+                    <div class="min-w-0 flex-1">
 
                         <div class="mb-3 flex flex-wrap gap-2">
 
@@ -149,10 +313,34 @@ Bewerbungen | Career Hub
 
                         </div>
 
+
+                        {% if application.notes %}
+
+                            <div
+                                class="
+                                    mt-4
+                                    rounded-xl
+                                    border
+                                    border-slate-800
+                                    bg-slate-950/60
+                                    p-3
+                                "
+                            >
+                                <p class="text-xs font-medium uppercase tracking-wide text-slate-500">
+                                    Notizen
+                                </p>
+
+                                <p class="mt-1 line-clamp-3 whitespace-pre-line text-sm text-slate-300">
+                                    {{ application.notes|truncatechars:240 }}
+                                </p>
+                            </div>
+
+                        {% endif %}
+
                     </div>
 
 
-                    <!-- Documents -->
+                    <!-- Documents & Certificates -->
                     <div
                         class="
                             w-full
@@ -186,6 +374,9 @@ Bewerbungen | Career Hub
 
                                 <p class="mt-1 text-sm text-slate-200">
                                     {{ application.cv.title }}
+                                    {% if not application.cv.active %}
+                                        <span class="ml-1 text-xs text-amber-300">(inaktiv)</span>
+                                    {% endif %}
                                 </p>
 
                                 <a
@@ -214,7 +405,13 @@ Bewerbungen | Career Hub
 
 
                         <!-- Cover letter -->
-                        <div class="pt-4">
+                        <div
+                            class="
+                                border-b
+                                border-slate-700
+                                py-4
+                            "
+                        >
 
                             <p class="text-xs uppercase tracking-wide text-slate-500">
                                 Anschreiben
@@ -224,6 +421,9 @@ Bewerbungen | Career Hub
 
                                 <p class="mt-1 text-sm text-slate-200">
                                     {{ application.cover_letter.title }}
+                                    {% if not application.cover_letter.active %}
+                                        <span class="ml-1 text-xs text-amber-300">(inaktiv)</span>
+                                    {% endif %}
                                 </p>
 
                                 <a
@@ -250,6 +450,61 @@ Bewerbungen | Career Hub
 
                         </div>
 
+
+                        <!-- Certificates -->
+                        <div class="pt-4">
+
+                            <p class="text-xs uppercase tracking-wide text-slate-500">
+                                Zertifikate
+                            </p>
+
+                            {% with certificates=application.certificates.all %}
+
+                                {% if certificates %}
+
+                                    <ul class="mt-2 space-y-2">
+
+                                        {% for certificate in certificates %}
+
+                                            <li class="flex items-start justify-between gap-3 text-sm">
+
+                                                <span class="min-w-0 text-slate-200">
+                                                    {{ certificate.title }}
+                                                    {% if not certificate.active %}
+                                                        <span class="ml-1 text-xs text-amber-300">(inaktiv)</span>
+                                                    {% endif %}
+                                                </span>
+
+                                                <a
+                                                    href="{% url 'certificates:download' certificate.pk %}"
+                                                    class="
+                                                        shrink-0
+                                                        font-medium
+                                                        text-blue-400
+                                                        hover:text-blue-300
+                                                    "
+                                                >
+                                                    PDF →
+                                                </a>
+
+                                            </li>
+
+                                        {% endfor %}
+
+                                    </ul>
+
+                                {% else %}
+
+                                    <p class="mt-1 text-sm text-slate-400">
+                                        Keine zugeordnet
+                                    </p>
+
+                                {% endif %}
+
+                            {% endwith %}
+
+                        </div>
+
                     </div>
 
                 </div>
@@ -261,6 +516,8 @@ Bewerbungen | Career Hub
                         mt-5
                         flex
                         flex-wrap
+                        items-center
+                        justify-between
                         gap-3
                         border-t
                         border-slate-800
@@ -268,24 +525,72 @@ Bewerbungen | Career Hub
                     "
                 >
 
-                    <a
-                        href="{% url 'jobs:detail' application.job.pk %}"
-                        class="
-                            rounded-lg
-                            border
-                            border-slate-700
-                            px-4
-                            py-2.5
-                            text-sm
-                            font-medium
-                            text-slate-300
-                            transition
-                            hover:bg-slate-800
-                            hover:text-white
-                        "
+                    <div class="flex flex-wrap gap-3">
+
+                        <a
+                            href="{% url 'applications:update' application.pk %}"
+                            class="
+                                rounded-lg
+                                bg-blue-600
+                                px-4
+                                py-2.5
+                                text-sm
+                                font-semibold
+                                text-white
+                                transition
+                                hover:bg-blue-500
+                            "
+                        >
+                            Bewerbung bearbeiten
+                        </a>
+
+                        <a
+                            href="{% url 'jobs:detail' application.job.pk %}"
+                            class="
+                                rounded-lg
+                                border
+                                border-slate-700
+                                px-4
+                                py-2.5
+                                text-sm
+                                font-medium
+                                text-slate-300
+                                transition
+                                hover:bg-slate-800
+                                hover:text-white
+                            "
+                        >
+                            Stellenangebot öffnen
+                        </a>
+
+                    </div>
+
+
+                    <form
+                        method="post"
+                        action="{% url 'applications:delete' application.pk %}"
+                        onsubmit="return confirm('Möchtest du diese Bewerbung wirklich löschen? Das zugehörige Stellenangebot bleibt erhalten.');"
                     >
-                        Stellenangebot öffnen
-                    </a>
+                        {% csrf_token %}
+
+                        <button
+                            type="submit"
+                            class="
+                                rounded-lg
+                                border
+                                border-red-500/30
+                                px-3.5
+                                py-2.5
+                                text-sm
+                                font-medium
+                                text-red-400
+                                transition
+                                hover:bg-red-500/10
+                            "
+                        >
+                            Löschen
+                        </button>
+                    </form>
 
                 </div>
 
@@ -308,42 +613,84 @@ Bewerbungen | Career Hub
                 "
             >
 
-                <h2 class="font-semibold">
-                    Noch keine Bewerbungen
-                </h2>
+                {% if has_active_filters %}
 
-                <p
-                    class="
-                        mx-auto
-                        mt-2
-                        max-w-md
-                        text-sm
-                        text-slate-500
-                    "
-                >
-                    Öffne ein Stellenangebot und wähle dort
-                    „Bewerbung vorbereiten“, um eine Bewerbung
-                    anzulegen.
-                </p>
+                    <h2 class="font-semibold">
+                        Keine passenden Bewerbungen gefunden
+                    </h2>
 
-                <a
-                    href="{% url 'jobs:list' %}"
-                    class="
-                        mt-5
-                        inline-flex
-                        rounded-lg
-                        bg-blue-600
-                        px-4
-                        py-2.5
-                        text-sm
-                        font-semibold
-                        text-white
-                        transition
-                        hover:bg-blue-500
-                    "
-                >
-                    Zu den Stellenangeboten
-                </a>
+                    <p
+                        class="
+                            mx-auto
+                            mt-2
+                            max-w-md
+                            text-sm
+                            text-slate-500
+                        "
+                    >
+                        Passe die Suche oder den Status-Filter an,
+                        um wieder alle Bewerbungen anzuzeigen.
+                    </p>
+
+                    <a
+                        href="{% url 'applications:list' %}"
+                        class="
+                            mt-5
+                            inline-flex
+                            rounded-lg
+                            bg-blue-600
+                            px-4
+                            py-2.5
+                            text-sm
+                            font-semibold
+                            text-white
+                            transition
+                            hover:bg-blue-500
+                        "
+                    >
+                        Filter zurücksetzen
+                    </a>
+
+                {% else %}
+
+                    <h2 class="font-semibold">
+                        Noch keine Bewerbungen
+                    </h2>
+
+                    <p
+                        class="
+                            mx-auto
+                            mt-2
+                            max-w-md
+                            text-sm
+                            text-slate-500
+                        "
+                    >
+                        Öffne ein Stellenangebot und wähle dort
+                        „Bewerbung vorbereiten“, um eine Bewerbung
+                        anzulegen.
+                    </p>
+
+                    <a
+                        href="{% url 'jobs:list' %}"
+                        class="
+                            mt-5
+                            inline-flex
+                            rounded-lg
+                            bg-blue-600
+                            px-4
+                            py-2.5
+                            text-sm
+                            font-semibold
+                            text-white
+                            transition
+                            hover:bg-blue-500
+                        "
+                    >
+                        Zu den Stellenangeboten
+                    </a>
+
+                {% endif %}
 
             </div>
 

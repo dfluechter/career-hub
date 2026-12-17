@@ -103,8 +103,8 @@ Legende Status: `Umgesetzt` (im Code verifiziert), `Offen (v0.1.0)` (zwingend f�
 | `FR-APP-01` | Bewerbung aus Stellenangebot anlegen | `v0.1.0` | `Umgesetzt` | Muss | `POST /applications/create/<job_pk>/` legt über `get_or_create(job=job)` genau eine `Application` an (1:1-Beziehung). Bei Neuanlage wird `JobOffer.status` auf `JobStatus.PREPARING` gesetzt und eine Erfolgs-Message angezeigt; existiert bereits eine Bewerbung, wird keine zweite angelegt und eine Info-Message angezeigt. |
 | `FR-APP-02` | Bewerbungsübersicht | `v0.1.0` | `Umgesetzt` | Muss | `/applications/` listet alle `Application`-Einträge (sortiert nach `-created_at`, optimiert mit `select_related("job", "cv", "cover_letter")`), zeigt Bewerbungs- und Job-Metadaten sowie verlinkte Downloads für `cv` und `cover_letter`. |
 | `FR-APP-03` | Bewusste Status-Unabhängigkeit | `v0.1.0` | `Umgesetzt` | Muss | Abgesehen von der initialen Anlage (`FR-APP-01`) werden `JobOffer.status` und `Application.status` nicht automatisch synchronisiert. |
-| `FR-APP-04` | Bewerbung in der Web-UI bearbeiten | `v0.2.0` | `Geplant (v0.2.0)` | Muss | Eigene View `/applications/<pk>/edit/` zur Auswahl aktiver `Document`-Einträge (`cv`, `cover_letter`), Pflege von `status`, `notes` und `submitted_at` direkt in der Web-UI (löst Django Admin für diesen Flow ab). |
-| `FR-APP-05` | Zertifikate einer Bewerbung zuordnen | `v0.2.0` | `Geplant (v0.2.0)` | Soll | `Application` erhält eine M2M-Beziehung zu `Certificate` (`active=True` filterbar), auswählbar in `/applications/<pk>/edit/` und sichtbar in `/applications/` inkl. PDF-Download-Links. |
+| `FR-APP-04` | Bewerbung in der Web-UI bearbeiten, filtern & löschen | `v0.2.0` | `Umgesetzt` | Muss | Eigene View `/applications/<pk>/edit/` zur Auswahl aktiver `Document`-Einträge (`cv`, `cover_letter`, inkl. Erhalt bereits zugeordneter inaktiver Einträge), Pflege von `status`, `notes` und `submitted_at` (Auto-Befüllung bei Status `Beworben`, sofern leer) mit sicherem `next`-Rücksprung; Filter (`q`, `status`) und `POST /applications/<pk>/delete/` (belässt `JobOffer.status` unverändert gemäß `ADR-007`). |
+| `FR-APP-05` | Zertifikate einer Bewerbung zuordnen | `v0.2.0` | `Umgesetzt` | Soll | `Application` besitzt eine M2M-Beziehung zu `Certificate`, nach Kategorie gruppiert auswählbar in `/applications/<pk>/edit/` (aktive Zertifikate + bereits zugeordnete inaktive Einträge) und sichtbar in `/applications/` inkl. PDF-Download-Links (`certificates:download`). |
 
 ### 4.5 Bewerbungsdokumente (`DOC`)
 
@@ -165,7 +165,7 @@ Legende Status: `Umgesetzt` (im Code verifiziert), `Offen (v0.1.0)` (zwingend f�
 | `NFR-UX-01` | Design & Sprache | Einheitliches Dark-UI (`Slate-950` / `Slate-900` / `Blue-600` / `Emerald-600`) gemäß [ui-design-specification.md](ui-design-specification.md); alle Nutzertexte, Labels, Fehlermeldungen und Flash-Messages durchgängig auf Deutsch. |
 | `NFR-UX-02` | Barrierefreiheit | `<html lang="de">`, explizite `<label for="...">`-Zuordnungen, `aria-label` für Navigationen, `aria-live="polite"` für Flash-Messages und `role="alert"` für Fehlerboxen. |
 | `NFR-MAINT-01` | Wartbarkeit | Saubere Trennung in fokussierte Django-Apps (`dashboard`, `jobs`, `applications`, `documents`, `certificates`, `mail_import`) ohne zyklische Abhängigkeiten. |
-| `NFR-MAINT-02` | Testbarkeit | Alle produktiven Änderungen werden durch automatisierte Tests abgesichert (aktuelle Baseline: `118` Tests; `manage.py check` fehlerfrei; Mail-Import-Tests ausschließlich mit lokalen Fixtures/Mocks ohne Live-Gmail-Zugriff). |
+| `NFR-MAINT-02` | Testbarkeit | Alle produktiven Änderungen werden durch automatisierte Tests abgesichert (aktuelle Baseline: `134` Tests; `manage.py check` fehlerfrei; Mail-Import-Tests ausschließlich mit lokalen Fixtures/Mocks ohne Live-Gmail-Zugriff). |
 
 ---
 

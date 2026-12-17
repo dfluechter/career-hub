@@ -26,11 +26,16 @@ class ApplicationAdmin(admin.ModelAdmin):
         "updated_at",
     )
 
+    filter_horizontal = (
+        "certificates",
+    )
+
     fields = (
         "job",
         "status",
         "cv",
         "cover_letter",
+        "certificates",
         "notes",
         "submitted_at",
         "created_at",

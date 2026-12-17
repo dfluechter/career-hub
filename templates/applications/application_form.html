@@ -1,0 +1,399 @@
+{% extends "base.html" %}
+
+{% block title %}
+Bewerbung bearbeiten | Career Hub
+{% endblock %}
+
+{% block content %}
+
+<div class="mx-auto max-w-3xl">
+
+    <a
+        href="{{ next_url }}"
+        class="text-sm font-medium text-slate-400 transition hover:text-white"
+    >
+        {% if is_return_to_job %}
+            ← Zurück zum Stellenangebot
+        {% else %}
+            ← Zurück zu den Bewerbungen
+        {% endif %}
+    </a>
+
+    <div
+        class="
+            mt-6
+            rounded-2xl
+            border
+            border-slate-800
+            bg-slate-900
+            p-6
+        "
+    >
+        <div
+            class="
+                flex
+                flex-col
+                gap-4
+                border-b
+                border-slate-800
+                pb-6
+                sm:flex-row
+                sm:items-start
+                sm:justify-between
+            "
+        >
+            <div class="min-w-0">
+                <p class="text-sm font-medium text-blue-400">
+                    Bewerbung bearbeiten
+                </p>
+
+                <h1 class="mt-1 text-2xl font-bold tracking-tight text-slate-100">
+                    {{ application.job.title }}
+                </h1>
+
+                {% if application.job.company or application.job.location %}
+                    <p class="mt-1 text-sm text-slate-400">
+                        {% if application.job.company %}{{ application.job.company }}{% endif %}{% if application.job.company and application.job.location %} · {% endif %}{% if application.job.location %}{{ application.job.location }}{% endif %}
+                    </p>
+                {% endif %}
+            </div>
+
+            <a
+                href="{% url 'jobs:detail' application.job.pk %}"
+                class="
+                    shrink-0
+                    rounded-lg
+                    border
+                    border-slate-700
+                    px-3.5
+                    py-2
+                    text-sm
+                    font-medium
+                    text-slate-300
+                    transition
+                    hover:bg-slate-800
+                    hover:text-white
+                "
+            >
+                Stellenangebot öffnen
+            </a>
+        </div>
+
+        <form
+            method="post"
+            class="mt-6 space-y-6"
+        >
+            {% csrf_token %}
+            <input type="hidden" name="next" value="{{ next_url }}">
+
+            {% if form.non_field_errors %}
+                <div
+                    role="alert"
+                    class="
+                        rounded-xl
+                        border
+                        border-red-500/20
+                        bg-red-500/10
+                        px-4
+                        py-3
+                        text-sm
+                        text-red-300
+                    "
+                >
+                    {% for error in form.non_field_errors %}
+                        <p>{{ error }}</p>
+                    {% endfor %}
+                </div>
+            {% endif %}
+
+            <!-- Status & Beworben am -->
+            <div class="grid gap-5 sm:grid-cols-2">
+                <div>
+                    <label
+                        for="{{ form.status.id_for_label }}"
+                        class="mb-2 block text-sm font-medium text-slate-300"
+                    >
+                        {{ form.status.label }}
+                    </label>
+
+                    {{ form.status }}
+
+                    {% for error in form.status.errors %}
+                        <p role="alert" class="mt-2 text-sm text-red-400">
+                            {{ error }}
+                        </p>
+                    {% endfor %}
+                </div>
+
+                <div>
+                    <label
+                        for="{{ form.submitted_at.id_for_label }}"
+                        class="mb-2 block text-sm font-medium text-slate-300"
+                    >
+                        {{ form.submitted_at.label }}
+                    </label>
+
+                    {{ form.submitted_at }}
+
+                    <p class="mt-1.5 text-xs text-slate-500">
+                        Wird bei Status „Beworben“ automatisch gesetzt, falls leer.
+                    </p>
+
+                    {% for error in form.submitted_at.errors %}
+                        <p role="alert" class="mt-2 text-sm text-red-400">
+                            {{ error }}
+                        </p>
+                    {% endfor %}
+                </div>
+            </div>
+
+            <!-- Lebenslauf & Anschreiben -->
+            <div class="grid gap-5 sm:grid-cols-2">
+                <div>
+                    <label
+                        for="{{ form.cv.id_for_label }}"
+                        class="mb-2 block text-sm font-medium text-slate-300"
+                    >
+                        {{ form.cv.label }}
+                    </label>
+
+                    {{ form.cv }}
+
+                    {% for error in form.cv.errors %}
+                        <p role="alert" class="mt-2 text-sm text-red-400">
+                            {{ error }}
+                        </p>
+                    {% endfor %}
+                </div>
+
+                <div>
+                    <label
+                        for="{{ form.cover_letter.id_for_label }}"
+                        class="mb-2 block text-sm font-medium text-slate-300"
+                    >
+                        {{ form.cover_letter.label }}
+                    </label>
+
+                    {{ form.cover_letter }}
+
+                    {% for error in form.cover_letter.errors %}
+                        <p role="alert" class="mt-2 text-sm text-red-400">
+                            {{ error }}
+                        </p>
+                    {% endfor %}
+                </div>
+            </div>
+
+            <!-- Zertifikate gruppiert nach Kategorie -->
+            <fieldset>
+                <legend class="mb-1 block text-sm font-medium text-slate-300">
+                    {{ form.certificates.label }}
+                </legend>
+
+                <p class="text-xs text-slate-500">
+                    Optionale PDF-Zertifikate für diese Bewerbung auswählen (gruppiert nach Kategorie).
+                </p>
+
+                {% if grouped_certificates %}
+                    <div
+                        class="
+                            mt-3
+                            max-h-80
+                            space-y-5
+                            overflow-y-auto
+                            rounded-xl
+                            border
+                            border-slate-800
+                            bg-slate-950/60
+                            p-4
+                        "
+                    >
+                        {% for group in grouped_certificates %}
+                            <div>
+                                <p class="mb-2.5 text-xs font-semibold uppercase tracking-wide text-slate-400">
+                                    {{ group.category_label }}
+                                </p>
+
+                                <div class="space-y-2">
+                                    {% for item in group.items %}
+                                        <label
+                                            for="id_certificates_{{ item.certificate.pk }}"
+                                            class="
+                                                flex
+                                                cursor-pointer
+                                                items-start
+                                                gap-3
+                                                rounded-lg
+                                                border
+                                                border-slate-800
+                                                bg-slate-900
+                                                p-3
+                                                transition
+                                                hover:border-slate-700
+                                                hover:bg-slate-800/80
+                                            "
+                                        >
+                                            <input
+                                                id="id_certificates_{{ item.certificate.pk }}"
+                                                type="checkbox"
+                                                name="{{ form.certificates.html_name }}"
+                                                value="{{ item.certificate.pk }}"
+                                                {% if item.is_selected %}checked{% endif %}
+                                                class="
+                                                    mt-0.5
+                                                    h-4
+                                                    w-4
+                                                    shrink-0
+                                                    rounded
+                                                    border-slate-600
+                                                    bg-slate-950
+                                                    text-blue-600
+                                                    focus:ring-blue-500
+                                                "
+                                            >
+
+                                            <span class="min-w-0 flex-1">
+                                                <span class="flex flex-wrap items-center gap-2">
+                                                    <span class="text-sm font-medium text-slate-100">
+                                                        {{ item.certificate.title }}
+                                                    </span>
+
+                                                    {% if not item.certificate.active %}
+                                                        <span
+                                                            class="
+                                                                rounded-full
+                                                                border
+                                                                border-amber-500/20
+                                                                bg-amber-500/10
+                                                                px-2
+                                                                py-0.5
+                                                                text-xs
+                                                                font-medium
+                                                                text-amber-300
+                                                            "
+                                                        >
+                                                            Inaktiv
+                                                        </span>
+                                                    {% endif %}
+
+                                                    {% if item.is_expired %}
+                                                        <span
+                                                            class="
+                                                                rounded-full
+                                                                border
+                                                                border-red-500/20
+                                                                bg-red-500/10
+                                                                px-2
+                                                                py-0.5
+                                                                text-xs
+                                                                font-medium
+                                                                text-red-400
+                                                            "
+                                                        >
+                                                            Abgelaufen
+                                                        </span>
+                                                    {% endif %}
+                                                </span>
+
+                                                <span class="mt-0.5 block text-xs text-slate-400">
+                                                    {{ item.certificate.issuer }}{% if item.certificate.issued_at %} · Ausgestellt {{ item.certificate.issued_at|date:"d.m.Y" }}{% endif %}
+                                                </span>
+                                            </span>
+                                        </label>
+                                    {% endfor %}
+                                </div>
+                            </div>
+                        {% endfor %}
+                    </div>
+                {% else %}
+                    <div
+                        class="
+                            mt-3
+                            rounded-xl
+                            border
+                            border-dashed
+                            border-slate-700
+                            bg-slate-950/40
+                            p-4
+                            text-sm
+                            text-slate-400
+                        "
+                    >
+                        <p>Noch keine aktiven Zertifikate vorhanden.</p>
+                        <a
+                            href="{% url 'certificates:create' %}"
+                            class="mt-2 inline-flex font-medium text-blue-400 hover:text-blue-300"
+                        >
+                            Zertifikat hochladen →
+                        </a>
+                    </div>
+                {% endif %}
+
+                {% for error in form.certificates.errors %}
+                    <p role="alert" class="mt-2 text-sm text-red-400">
+                        {{ error }}
+                    </p>
+                {% endfor %}
+            </fieldset>
+
+            <!-- Notizen -->
+            <div>
+                <label
+                    for="{{ form.notes.id_for_label }}"
+                    class="mb-2 block text-sm font-medium text-slate-300"
+                >
+                    {{ form.notes.label }}
+                </label>
+
+                {{ form.notes }}
+
+                {% for error in form.notes.errors %}
+                    <p role="alert" class="mt-2 text-sm text-red-400">
+                        {{ error }}
+                    </p>
+                {% endfor %}
+            </div>
+
+            <!-- Form actions -->
+            <div class="flex flex-wrap gap-3 border-t border-slate-800 pt-6">
+                <button
+                    type="submit"
+                    class="
+                        rounded-lg
+                        bg-blue-600
+                        px-4
+                        py-2.5
+                        text-sm
+                        font-semibold
+                        text-white
+                        transition
+                        hover:bg-blue-500
+                    "
+                >
+                    Änderungen speichern
+                </button>
+
+                <a
+                    href="{{ next_url }}"
+                    class="
+                        rounded-lg
+                        border
+                        border-slate-700
+                        px-4
+                        py-2.5
+                        text-sm
+                        text-slate-300
+                        transition
+                        hover:bg-slate-800
+                        hover:text-white
+                    "
+                >
+                    Abbrechen
+                </a>
+            </div>
+        </form>
+    </div>
+
+</div>
+
+{% endblock %}
