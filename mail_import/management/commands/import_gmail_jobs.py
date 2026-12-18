@@ -8,7 +8,7 @@ from mail_import.services.gmail_importer import import_gmail_jobs
 class Command(BaseCommand):
     help = (
         "Importiert Stellenangebote aus Gmail-Labels "
-        "(CareerHub/Jobs und aktive Gmail-Newsletter-Anbieter)."
+        "(CareerHub/Jobs und aktive Gmail-geroutete Newsletter-Anbieter)."
     )
 
     def add_arguments(self, parser) -> None:
@@ -22,7 +22,7 @@ class Command(BaseCommand):
             "--provider",
             type=str,
             default=None,
-            help="Nur einen bestimmten aktiven Newsletter-Anbieter importieren (z. B. xing).",
+            help="Nur einen bestimmten aktiven Newsletter-Anbieter importieren (z. B. xing, linkedin, stepstone, indeed).",
         )
         parser.add_argument(
             "--jobs-only",
@@ -35,12 +35,21 @@ class Command(BaseCommand):
             default="",
             help="Optionaler Fallback für source_mailbox, falls keine Adresse im Header steht.",
         )
+        parser.add_argument(
+            "--non-interactive",
+            action="store_true",
+            help=(
+                "Verhindert den Browser-OAuth-Flow (z. B. für Windows Task Scheduler). "
+                "Bricht bei fehlendem oder abgelaufenem Token mit Exit-Code != 0 ab."
+            ),
+        )
 
     def handle(self, *args, **options) -> None:
         max_results: int = options["max_results"]
         provider_key: str | None = options["provider"]
         jobs_only: bool = options["jobs_only"]
         mailbox: str = options["mailbox"]
+        non_interactive: bool = options["non_interactive"]
 
         if max_results <= 0:
             raise CommandError("--max-results muss größer als 0 sein.")
@@ -51,7 +60,7 @@ class Command(BaseCommand):
                 provider_key=provider_key,
                 jobs_only=jobs_only,
                 default_mailbox=mailbox,
-                interactive=True,
+                interactive=not non_interactive,
             )
         except (ValueError, FileNotFoundError, GmailAuthRequiredError, HttpError, OSError) as error:
             raise CommandError(str(error)) from error

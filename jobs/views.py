@@ -8,8 +8,7 @@ from django.urls import reverse
 from django.views.decorators.http import require_POST
 
 from mail_import.providers.config import (
-    MailProvider,
-    get_newsletter_providers_for_mail_provider,
+    get_gmail_routed_newsletter_providers,
 )
 
 from .forms import JobOfferForm
@@ -67,9 +66,7 @@ def job_list(request):
         "categories": JobCategory.choices,
         "statuses": JobStatus.choices,
         "mailboxes": mailboxes,
-        "gmail_newsletter_providers": get_newsletter_providers_for_mail_provider(
-            MailProvider.GMAIL,
-        ),
+        "gmail_newsletter_providers": get_gmail_routed_newsletter_providers(),
         "filters": {
             "q": query,
             "category": category,

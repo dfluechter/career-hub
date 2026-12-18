@@ -38,4 +38,7 @@ htmlcov/
 # OAuth / provider credentials
 .secrets/
 
+# Local scheduler logs
+logs/
+
 .mypy_cache/

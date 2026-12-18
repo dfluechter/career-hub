@@ -475,3 +475,171 @@ class MultiJobAndMetadataParserTests(SimpleTestCase):
         self.assertLessEqual(len(jobs[0].title), 255)
         self.assertEqual(jobs[0].job_url, "")
         self.assertEqual(jobs[0].mailbox, "dominik@web.de")
+
+    def test_stepstone_forwarded_html_multi_job_extracts_and_deduplicates(self):
+        message = EmailMessage()
+        message["Subject"] = "Wg: Neue StepStone Jobs für dich"
+        message["From"] = "dominik@web.de"
+        message["To"] = "dominik@googlemail.com"
+        message["Message-ID"] = "<stepstone-1@web.de>"
+        message["Date"] = "Thu, 17 Dec 2026 09:00:00 +0100"
+        message.set_content(
+            """
+            <html><body>
+                <p>Von: StepStone &lt;info@email.stepstone.de&gt;</p>
+                <div>
+                    <a href="https://www.stepstone.de/stellenangebote--Python-Backend-Developer-Lippstadt-12345678-inline.html?cid=nl_1">Python Backend Developer</a>
+                    <p>Alpha Tech GmbH · Lippstadt</p>
+                    <a href="https://www.stepstone.de/stellenangebote--Python-Backend-Developer-Lippstadt-12345678-inline.html?cid=nl_btn">Job ansehen</a>
+                </div>
+                <div>
+                    <a href="https://www.stepstone.de/5/job-application.html?offerid=87654321&amp;utm_source=nl">QA Testmanager</a>
+                    <p>Beta Quality AG · Paderborn</p>
+                </div>
+            </body></html>
+            """,
+            subtype="html",
+        )
+
+        jobs = parse_jobs_from_email_bytes(
+            message.as_bytes(),
+            parser_hint="stepstone",
+            default_source="stepstone",
+            allow_generic_fallback=False,
+        )
+
+        self.assertEqual(len(jobs), 2)
+        self.assertEqual(jobs[0].source, "stepstone")
+        self.assertEqual(jobs[0].mailbox, "dominik@web.de")
+        self.assertEqual(jobs[0].message_id, "stepstone:12345678")
+        self.assertEqual(
+            jobs[0].job_url,
+            "https://www.stepstone.de/stellenangebote--Python-Backend-Developer-Lippstadt-12345678-inline.html",
+        )
+        self.assertEqual(jobs[0].title, "Python Backend Developer")
+        self.assertEqual(jobs[0].company, "Alpha Tech GmbH")
+        self.assertEqual(jobs[0].location, "Lippstadt")
+        self.assertEqual(jobs[0].category, JobCategory.SOFTWARE_DEVELOPER)
+
+        self.assertEqual(jobs[1].message_id, "stepstone:87654321")
+        self.assertEqual(jobs[1].job_url, "https://www.stepstone.de/job/87654321")
+        self.assertEqual(jobs[1].category, JobCategory.SOFTWARE_TESTER)
+
+    def test_stepstone_plaintext_fallback_in_jobs_route(self):
+        message = EmailMessage()
+        message["Subject"] = "Wg: Passende Stellen bei StepStone"
+        message["From"] = "dominik@web.de"
+        message["To"] = "dominik@googlemail.com"
+        message["Message-ID"] = "<stepstone-plain@web.de>"
+        message["Date"] = "Thu, 17 Dec 2026 09:30:00 +0100"
+        message.set_content(
+            "Von: info@email.stepstone.de\n\n"
+            "IT-Systemadministrator\n"
+            "Systemhaus Nord · Bielefeld\n"
+            "https://www.stepstone.de/job/99887766?utm_source=email\n"
+        )
+
+        jobs = parse_jobs_from_email_bytes(
+            message.as_bytes(),
+            allow_generic_fallback=True,
+        )
+
+        self.assertEqual(len(jobs), 1)
+        self.assertEqual(jobs[0].source, "stepstone")
+        self.assertEqual(jobs[0].message_id, "stepstone:99887766")
+        self.assertEqual(jobs[0].job_url, "https://www.stepstone.de/job/99887766")
+        self.assertEqual(jobs[0].title, "IT-Systemadministrator")
+        self.assertEqual(jobs[0].company, "Systemhaus Nord")
+        self.assertEqual(jobs[0].location, "Bielefeld")
+
+    def test_indeed_forwarded_html_extracts_and_canonicalizes_jk(self):
+        message = EmailMessage()
+        message["Subject"] = "Wg: 2 neue Jobs auf Indeed"
+        message["From"] = "dominik@web.de"
+        message["To"] = "dominik@googlemail.com"
+        message["Message-ID"] = "<indeed-1@web.de>"
+        message["Date"] = "Thu, 17 Dec 2026 10:00:00 +0100"
+        message.set_content(
+            """
+            <html><body>
+                <p>Von: Indeed &lt;no-reply@indeed.com&gt;</p>
+                <div>
+                    <a href="https://de.indeed.com/rc/clk?jk=AbCd1234Ef567890&amp;from=ja&amp;utm_source=email">Data Analyst (m/w/d)</a>
+                    <p>Insight GmbH · Dortmund</p>
+                </div>
+                <div>
+                    <a href="https://de.indeed.com/viewjob?jk=AbCd1234Ef567890&amp;tk=duplicate">Job ansehen</a>
+                </div>
+            </body></html>
+            """,
+            subtype="html",
+        )
+
+        jobs = parse_jobs_from_email_bytes(
+            message.as_bytes(),
+            parser_hint="indeed",
+            default_source="indeed",
+            allow_generic_fallback=False,
+        )
+
+        self.assertEqual(len(jobs), 1)
+        self.assertEqual(jobs[0].source, "indeed")
+        self.assertEqual(jobs[0].mailbox, "dominik@web.de")
+        self.assertEqual(jobs[0].message_id, "indeed:abcd1234ef567890")
+        self.assertEqual(
+            jobs[0].job_url,
+            "https://de.indeed.com/viewjob?jk=AbCd1234Ef567890",
+        )
+        self.assertEqual(jobs[0].title, "Data Analyst (m/w/d)")
+        self.assertEqual(jobs[0].company, "Insight GmbH")
+        self.assertEqual(jobs[0].location, "Dortmund")
+        self.assertEqual(jobs[0].category, JobCategory.DATA_ANALYST)
+
+    def test_indeed_plaintext_fallback_extracts_job(self):
+        message = EmailMessage()
+        message["Subject"] = "Wg: Indeed Job-Alert"
+        message["From"] = "dominik@web.de"
+        message["To"] = "dominik@googlemail.com"
+        message["Message-ID"] = "<indeed-plain@web.de>"
+        message["Date"] = "Thu, 17 Dec 2026 10:15:00 +0100"
+        message.set_content(
+            "Von: no-reply@indeed.com\n\n"
+            "Software Tester\n"
+            "TestLab GmbH · Soest\n"
+            "https://de.indeed.com/viewjob?jk=112233aabbccdd&from=ja\n"
+        )
+
+        jobs = parse_jobs_from_email_bytes(
+            message.as_bytes(),
+            allow_generic_fallback=True,
+        )
+
+        self.assertEqual(len(jobs), 1)
+        self.assertEqual(jobs[0].source, "indeed")
+        self.assertEqual(jobs[0].message_id, "indeed:112233aabbccdd")
+        self.assertEqual(
+            jobs[0].job_url,
+            "https://de.indeed.com/viewjob?jk=112233aabbccdd",
+        )
+        self.assertEqual(jobs[0].category, JobCategory.SOFTWARE_TESTER)
+
+    def test_empty_stepstone_or_indeed_newsletter_raises_without_fallback(self):
+        message = EmailMessage()
+        message["Subject"] = "Wg: Ihr wöchentlicher Job-Rückblick"
+        message["From"] = "dominik@web.de"
+        message["To"] = "dominik@googlemail.com"
+        message["Message-ID"] = "<empty-nl@web.de>"
+        message["Date"] = "Thu, 17 Dec 2026 10:30:00 +0100"
+        message.set_content("Keine neuen Stellenangebote heute.")
+
+        for provider_key in ("stepstone", "indeed"):
+            with self.assertRaisesMessage(
+                ValueError,
+                "Keine Stellenangebote im Newsletter erkannt.",
+            ):
+                parse_jobs_from_email_bytes(
+                    message.as_bytes(),
+                    parser_hint=provider_key,
+                    default_source=provider_key,
+                    allow_generic_fallback=False,
+                )

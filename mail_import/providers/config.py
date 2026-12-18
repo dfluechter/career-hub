@@ -44,6 +44,9 @@ class NewsletterProvider:
 
     @property
     def gmail_query(self) -> str:
+        if self.mail_provider == MailProvider.WEBDE:
+            return f"label:{self.gmail_label}"
+
         return (
             f"label:{self.gmail_label} "
             f"from:{self.sender}"
@@ -62,18 +65,33 @@ NEWSLETTER_PROVIDERS: dict[
         gmail_label="CareerHub/Newsletter/XING",
         parser="xing",
     ),
+    "linkedin": NewsletterProvider(
+        key="linkedin",
+        name="LinkedIn",
+        sender="jobalerts-noreply@linkedin.com",
+        mail_provider=MailProvider.WEBDE,
+        gmail_label="CareerHub/Newsletter/LinkedIn",
+        parser="linkedin",
+    ),
+    "stepstone": NewsletterProvider(
+        key="stepstone",
+        name="StepStone",
+        sender="info@email.stepstone.de",
+        mail_provider=MailProvider.WEBDE,
+        gmail_label="CareerHub/Newsletter/StepStone",
+        parser="stepstone",
+    ),
+    "indeed": NewsletterProvider(
+        key="indeed",
+        name="Indeed",
+        sender="no-reply@indeed.com",
+        mail_provider=MailProvider.WEBDE,
+        gmail_label="CareerHub/Newsletter/Indeed",
+        parser="indeed",
+    ),
 
     # Erst ergänzen, wenn Absender und Provider
     # anhand einer echten Mail bestätigt wurden.
-
-    # "linkedin": NewsletterProvider(
-    #     key="linkedin",
-    #     name="LinkedIn",
-    #     sender="BESTAETIGTER_ABSENDER",
-    #     mail_provider=MailProvider.GMAIL,
-    #     gmail_label="CareerHub/Newsletter/LinkedIn",
-    #     parser="linkedin",
-    # ),
 
     # "jobware": NewsletterProvider(
     #     key="jobware",
@@ -82,15 +100,6 @@ NEWSLETTER_PROVIDERS: dict[
     #     mail_provider=MailProvider.WEBDE,
     #     gmail_label="CareerHub/Newsletter/Jobware",
     #     parser="jobware",
-    # ),
-
-    # "indeed": NewsletterProvider(
-    #     key="indeed",
-    #     name="Indeed",
-    #     sender="BESTAETIGTER_ABSENDER",
-    #     mail_provider=MailProvider.GMAIL,
-    #     gmail_label="CareerHub/Newsletter/Indeed",
-    #     parser="indeed",
     # ),
 }
 
@@ -140,6 +149,17 @@ def get_newsletter_providers_for_mail_provider(
     )
 
 
+def get_gmail_routed_newsletter_providers(
+) -> tuple[NewsletterProvider, ...]:
+    """Liefert alle aktiven Newsletter-Anbieter, die über ein Gmail-Label abgerufen werden."""
+
+    return tuple(
+        provider
+        for provider in NEWSLETTER_PROVIDERS.values()
+        if provider.active and provider.gmail_label.strip()
+    )
+
+
 def get_jobs_gmail_route() -> GmailRoute:
     """Liefert die Standard-Gmail-Route für manuell freigegebene Stellen."""
 
@@ -156,9 +176,9 @@ def get_jobs_gmail_route() -> GmailRoute:
 def _route_from_newsletter_provider(
     provider: NewsletterProvider,
 ) -> GmailRoute:
-    if provider.mail_provider != MailProvider.GMAIL:
+    if not provider.gmail_label.strip():
         raise ValueError(
-            f"Newsletter-Anbieter nutzt nicht Gmail: {provider.key}"
+            f"Newsletter-Anbieter besitzt kein Gmail-Label: {provider.key}"
         )
 
     return GmailRoute(
@@ -198,9 +218,7 @@ def build_gmail_routes(
 
     newsletter_routes = tuple(
         _route_from_newsletter_provider(provider)
-        for provider in get_newsletter_providers_for_mail_provider(
-            MailProvider.GMAIL,
-        )
+        for provider in get_gmail_routed_newsletter_providers()
     )
 
     return (get_jobs_gmail_route(), *newsletter_routes)

@@ -27,6 +27,9 @@ class GmailImportViewTests(TestCase):
         self.assertContains(response, reverse("mail_import:run-gmail"))
         self.assertContains(response, 'name="scope"')
         self.assertContains(response, "provider:xing")
+        self.assertContains(response, "provider:linkedin")
+        self.assertContains(response, "provider:stepstone")
+        self.assertContains(response, "provider:indeed")
         self.assertContains(response, "Gmail-Import starten")
 
     def test_run_gmail_requires_login(self):

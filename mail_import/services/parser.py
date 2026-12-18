@@ -9,7 +9,7 @@ from email.utils import getaddresses, parsedate_to_datetime
 from html import unescape
 from html.parser import HTMLParser
 from typing import Final
-from urllib.parse import urlparse
+from urllib.parse import parse_qs, urlparse
 
 from .classifier import classify_job
 
@@ -42,6 +42,41 @@ LINKEDIN_JOB_URL_PATTERN: Final[re.Pattern[str]] = re.compile(
 XING_JOB_URL_PATTERN: Final[re.Pattern[str]] = re.compile(
     r"https?://(?:www\.)?xing\.com/jobs/([^\s<>\"'?#]+)",
     re.IGNORECASE,
+)
+
+STEPSTONE_JOB_URL_PATTERN: Final[re.Pattern[str]] = re.compile(
+    r"https?://(?:[a-z0-9-]+\.)?stepstone\.de/"
+    r"(?:stellenangebote--[^\s<>\"'?#]+|job/\d+|5/job-application\.html\?[^\s<>\"'#]+)",
+    re.IGNORECASE,
+)
+
+STEPSTONE_OFFER_ID_PATTERN: Final[re.Pattern[str]] = re.compile(
+    r"(?:^|/job/|-)(\d{5,})(?:-inline\.html|\.html|/)?$",
+    re.IGNORECASE,
+)
+
+STEPSTONE_UTILITY_SEGMENTS: Final[frozenset[str]] = frozenset(
+    {
+        "unsubscribe",
+        "abmelden",
+        "settings",
+        "einstellungen",
+        "privacy",
+        "datenschutz",
+        "impressum",
+        "help",
+        "hilfe",
+    }
+)
+
+INDEED_JOB_URL_PATTERN: Final[re.Pattern[str]] = re.compile(
+    r"https?://(?:[a-z0-9-]+\.)?indeed\.(?:com|de)/"
+    r"(?:viewjob|rc/clk(?:/dl)?|pagead/clk|m/basecamp/viewjob|clk)[^\s<>\"']*",
+    re.IGNORECASE,
+)
+
+INDEED_JK_PATTERN: Final[re.Pattern[str]] = re.compile(
+    r"^[A-Za-z0-9_-]{6,64}$",
 )
 
 FORWARD_PREFIX_PATTERN: Final[re.Pattern[str]] = re.compile(
@@ -483,27 +518,47 @@ def detect_job_source(
     html_body: str = "",
     default_source: str = "email",
 ) -> str:
-    """Erkennt das Herkunftsportal einer Stellenmail."""
+    """Erkennt das Herkunftsportal einer Stellenmail (inkl. WEB.DE-Weiterleitungen)."""
 
     combined = f"{html_body}\n{body}"
+    combined_lower = combined.casefold()
     sender_text = " ".join(
         str(v)
         for header in ("From", "Reply-To", "Resent-From")
         for v in message.get_all(header, [])
-    )
+    ).casefold()
 
     if (
-        LINKEDIN_JOB_URL_PATTERN.search(combined)
-        or "linkedin.com" in sender_text.casefold()
+        default_source == "linkedin"
+        or LINKEDIN_JOB_URL_PATTERN.search(combined)
+        or "linkedin.com" in sender_text
+        or "jobalerts-noreply@linkedin.com" in combined_lower
     ):
         return "linkedin"
 
     if (
         default_source == "xing"
         or XING_JOB_URL_PATTERN.search(combined)
-        or "xing.com" in sender_text.casefold()
+        or "xing.com" in sender_text
     ):
         return "xing"
+
+    if (
+        default_source == "stepstone"
+        or STEPSTONE_JOB_URL_PATTERN.search(combined)
+        or "stepstone.de" in sender_text
+        or "info@email.stepstone.de" in combined_lower
+    ):
+        return "stepstone"
+
+    if (
+        default_source == "indeed"
+        or INDEED_JOB_URL_PATTERN.search(combined)
+        or "indeed.com" in sender_text
+        or "indeed.de" in sender_text
+        or "no-reply@indeed.com" in combined_lower
+    ):
+        return "indeed"
 
     return truncate_field(default_source or "email", MAX_SOURCE_LENGTH)
 
@@ -988,6 +1043,314 @@ def extract_xing_jobs(
     return results
 
 
+def _canonicalize_stepstone_url(raw_url: str) -> tuple[str, str] | None:
+    match = STEPSTONE_JOB_URL_PATTERN.search(raw_url)
+    if not match:
+        return None
+
+    matched_url = match.group(0).rstrip(".,);]}")
+    parsed = urlparse(matched_url)
+    path = parsed.path.strip("/")
+    if not path:
+        return None
+
+    first_segment = path.split("/", 1)[0].casefold()
+    if first_segment in STEPSTONE_UTILITY_SEGMENTS:
+        return None
+
+    query_params = {
+        key.casefold(): values
+        for key, values in parse_qs(parsed.query).items()
+    }
+    offer_ids = query_params.get("offerid", [])
+    query_offer_id = next(
+        (val.strip() for val in offer_ids if val.strip().isdigit()),
+        "",
+    )
+
+    if query_offer_id:
+        canonical_url = f"https://www.stepstone.de/job/{query_offer_id}"
+        message_id = build_safe_message_id(f"stepstone:{query_offer_id}")
+    else:
+        canonical_url = f"https://www.stepstone.de/{path}"
+        id_match = STEPSTONE_OFFER_ID_PATTERN.search(path)
+        if id_match:
+            message_id = build_safe_message_id(f"stepstone:{id_match.group(1)}")
+        else:
+            digest = hashlib.sha256(canonical_url.casefold().encode("utf-8")).hexdigest()[:32]
+            message_id = f"stepstone:{digest}"
+
+    safe_url = sanitize_job_url(canonical_url)
+    if not safe_url:
+        return None
+
+    return safe_url, message_id
+
+
+def extract_stepstone_jobs(
+    *,
+    plain_body: str,
+    html_body: str,
+    mailbox: str,
+    sender: str,
+    subject: str,
+    received_at: datetime,
+) -> list[ParsedJobEmail]:
+    """Zweistufige Extraktion (HTML-Anker + Plaintext-Fallback) für StepStone-Mails."""
+
+    candidates: dict[str, dict[str, str]] = {}
+
+    if html_body:
+        tokens = _tokenize_html(html_body)
+        for idx, (kind, href, text) in enumerate(tokens):
+            if kind != "link":
+                continue
+
+            canonical = _canonicalize_stepstone_url(href)
+            if canonical is None:
+                continue
+
+            canonical_url, message_id = canonical
+            if text and not _is_generic_cta(text):
+                title = text
+                company, location = _parse_context_after_token(
+                    tokens,
+                    idx,
+                    stop_pattern=STEPSTONE_JOB_URL_PATTERN,
+                )
+            else:
+                title, company, location = _parse_context_before_token(
+                    tokens,
+                    idx,
+                    stop_pattern=STEPSTONE_JOB_URL_PATTERN,
+                )
+
+            if not title:
+                continue
+
+            existing = candidates.get(message_id)
+            new_tuple = (title, company, location)
+            if existing is None or _extract_candidate_score(new_tuple) > _extract_candidate_score(
+                (existing["title"], existing["company"], existing["location"])
+            ):
+                candidates[message_id] = {
+                    "title": title,
+                    "company": company,
+                    "location": location,
+                    "job_url": canonical_url,
+                }
+
+    if not candidates and plain_body:
+        lines = [clean_text(line) for line in plain_body.splitlines()]
+        for idx, line in enumerate(lines):
+            canonical = _canonicalize_stepstone_url(line)
+            if canonical is None:
+                continue
+
+            canonical_url, message_id = canonical
+            prev_lines = [
+                candidate
+                for candidate in lines[max(0, idx - 3):idx]
+                if not _is_skippable_meta_line(candidate)
+                and not STEPSTONE_JOB_URL_PATTERN.search(candidate)
+            ]
+
+            title = prev_lines[-2] if len(prev_lines) >= 2 else (prev_lines[-1] if prev_lines else "")
+            company = ""
+            location = ""
+            if len(prev_lines) >= 2:
+                company, location = _split_company_location(prev_lines[-1])
+
+            if not title:
+                continue
+
+            existing = candidates.get(message_id)
+            new_tuple = (title, company, location)
+            if existing is None or _extract_candidate_score(new_tuple) > _extract_candidate_score(
+                (existing["title"], existing["company"], existing["location"])
+            ):
+                candidates[message_id] = {
+                    "title": title,
+                    "company": company,
+                    "location": location,
+                    "job_url": canonical_url,
+                }
+
+    context_body = plain_body or html_to_text(html_body)
+    results: list[ParsedJobEmail] = []
+
+    for message_id, data in candidates.items():
+        title = truncate_field(data["title"], MAX_TITLE_LENGTH)
+        company = truncate_field(data["company"], MAX_COMPANY_LENGTH)
+        location = truncate_field(data["location"], MAX_LOCATION_LENGTH)
+        classify_context = "\n".join(part for part in (company, location, context_body[:2000]) if part)
+
+        results.append(
+            ParsedJobEmail(
+                message_id=message_id,
+                mailbox=mailbox,
+                sender=sender,
+                subject=subject,
+                title=title,
+                company=company,
+                location=location,
+                body=context_body,
+                job_url=data["job_url"],
+                received_at=received_at,
+                category=classify_job(title=title, body=classify_context),
+                source="stepstone",
+            )
+        )
+
+    return results
+
+
+def _canonicalize_indeed_url(raw_url: str) -> tuple[str, str] | None:
+    match = INDEED_JOB_URL_PATTERN.search(raw_url)
+    if not match:
+        return None
+
+    matched_url = unescape(match.group(0)).rstrip(".,);]}")
+    parsed = urlparse(matched_url)
+    query_params = {
+        key.casefold(): values
+        for key, values in parse_qs(parsed.query).items()
+    }
+
+    jk_values = query_params.get("jk", [])
+    job_key = next(
+        (val.strip() for val in jk_values if INDEED_JK_PATTERN.match(val.strip())),
+        "",
+    )
+    if not job_key:
+        return None
+
+    canonical_url = sanitize_job_url(f"https://de.indeed.com/viewjob?jk={job_key}")
+    if not canonical_url:
+        return None
+
+    message_id = build_safe_message_id(f"indeed:{job_key.casefold()}")
+    return canonical_url, message_id
+
+
+def extract_indeed_jobs(
+    *,
+    plain_body: str,
+    html_body: str,
+    mailbox: str,
+    sender: str,
+    subject: str,
+    received_at: datetime,
+) -> list[ParsedJobEmail]:
+    """Zweistufige Extraktion (HTML-Anker + Plaintext-Fallback) für Indeed-Mails."""
+
+    candidates: dict[str, dict[str, str]] = {}
+
+    if html_body:
+        tokens = _tokenize_html(html_body)
+        for idx, (kind, href, text) in enumerate(tokens):
+            if kind != "link":
+                continue
+
+            canonical = _canonicalize_indeed_url(href)
+            if canonical is None:
+                continue
+
+            canonical_url, message_id = canonical
+            if text and not _is_generic_cta(text):
+                title = text
+                company, location = _parse_context_after_token(
+                    tokens,
+                    idx,
+                    stop_pattern=INDEED_JOB_URL_PATTERN,
+                )
+            else:
+                title, company, location = _parse_context_before_token(
+                    tokens,
+                    idx,
+                    stop_pattern=INDEED_JOB_URL_PATTERN,
+                )
+
+            if not title:
+                continue
+
+            existing = candidates.get(message_id)
+            new_tuple = (title, company, location)
+            if existing is None or _extract_candidate_score(new_tuple) > _extract_candidate_score(
+                (existing["title"], existing["company"], existing["location"])
+            ):
+                candidates[message_id] = {
+                    "title": title,
+                    "company": company,
+                    "location": location,
+                    "job_url": canonical_url,
+                }
+
+    if not candidates and plain_body:
+        lines = [clean_text(line) for line in plain_body.splitlines()]
+        for idx, line in enumerate(lines):
+            canonical = _canonicalize_indeed_url(line)
+            if canonical is None:
+                continue
+
+            canonical_url, message_id = canonical
+            prev_lines = [
+                candidate
+                for candidate in lines[max(0, idx - 3):idx]
+                if not _is_skippable_meta_line(candidate)
+                and not INDEED_JOB_URL_PATTERN.search(candidate)
+            ]
+
+            title = prev_lines[-2] if len(prev_lines) >= 2 else (prev_lines[-1] if prev_lines else "")
+            company = ""
+            location = ""
+            if len(prev_lines) >= 2:
+                company, location = _split_company_location(prev_lines[-1])
+
+            if not title:
+                continue
+
+            existing = candidates.get(message_id)
+            new_tuple = (title, company, location)
+            if existing is None or _extract_candidate_score(new_tuple) > _extract_candidate_score(
+                (existing["title"], existing["company"], existing["location"])
+            ):
+                candidates[message_id] = {
+                    "title": title,
+                    "company": company,
+                    "location": location,
+                    "job_url": canonical_url,
+                }
+
+    context_body = plain_body or html_to_text(html_body)
+    results: list[ParsedJobEmail] = []
+
+    for message_id, data in candidates.items():
+        title = truncate_field(data["title"], MAX_TITLE_LENGTH)
+        company = truncate_field(data["company"], MAX_COMPANY_LENGTH)
+        location = truncate_field(data["location"], MAX_LOCATION_LENGTH)
+        classify_context = "\n".join(part for part in (company, location, context_body[:2000]) if part)
+
+        results.append(
+            ParsedJobEmail(
+                message_id=message_id,
+                mailbox=mailbox,
+                sender=sender,
+                subject=subject,
+                title=title,
+                company=company,
+                location=location,
+                body=context_body,
+                job_url=data["job_url"],
+                received_at=received_at,
+                category=classify_job(title=title, body=classify_context),
+                source="indeed",
+            )
+        )
+
+    return results
+
+
 def parse_jobs_from_email_bytes(
     raw_message: bytes,
     *,
@@ -1067,6 +1430,30 @@ def parse_jobs_from_email_bytes(
         )
         if xing_jobs:
             return xing_jobs
+
+    if parser_hint == "stepstone" or detected_source == "stepstone":
+        stepstone_jobs = extract_stepstone_jobs(
+            plain_body=plain_body,
+            html_body=html_body,
+            mailbox=resolved_mailbox,
+            sender=sender,
+            subject=subject,
+            received_at=received_at,
+        )
+        if stepstone_jobs:
+            return stepstone_jobs
+
+    if parser_hint == "indeed" or detected_source == "indeed":
+        indeed_jobs = extract_indeed_jobs(
+            plain_body=plain_body,
+            html_body=html_body,
+            mailbox=resolved_mailbox,
+            sender=sender,
+            subject=subject,
+            received_at=received_at,
+        )
+        if indeed_jobs:
+            return indeed_jobs
 
     if not allow_generic_fallback:
         raise ValueError(
