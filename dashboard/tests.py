@@ -16,7 +16,7 @@ from config.settings import (
     resolve_secret_key,
 )
 from documents.models import Document, DocumentType
-from jobs.models import JobCategory, JobOffer
+from jobs.models import JobCategory, JobOffer, JobStatus
 
 
 User = get_user_model()
@@ -124,6 +124,50 @@ class DashboardViewTests(TestCase):
             response,
             reverse("certificates:list"),
         )
+
+    def test_dashboard_excludes_archived_jobs(self):
+        self.client.force_login(self.user)
+
+        active_job = JobOffer.objects.create(
+            title="Aktive Python Stelle",
+            category=JobCategory.SOFTWARE_DEVELOPER,
+            status=JobStatus.NEW,
+            source="manual",
+            source_mailbox="",
+            source_message_id="manual:dashboard-active",
+            received_at=datetime(
+                2026,
+                12,
+                10,
+                9,
+                0,
+                tzinfo=timezone.utc,
+            ),
+        )
+        archived_job = JobOffer.objects.create(
+            title="Archivierte Python Stelle",
+            category=JobCategory.SOFTWARE_DEVELOPER,
+            status=JobStatus.ARCHIVED,
+            source="manual",
+            source_mailbox="",
+            source_message_id="manual:dashboard-archived",
+            received_at=datetime(
+                2026,
+                12,
+                11,
+                9,
+                0,
+                tzinfo=timezone.utc,
+            ),
+        )
+
+        response = self.client.get(reverse("dashboard:index"))
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.context["job_count"], 1)
+        latest_jobs = list(response.context["latest_jobs"])
+        self.assertEqual(latest_jobs, [active_job])
+        self.assertNotIn(archived_job, latest_jobs)
 
 
 class ProjectSettingsTests(SimpleTestCase):

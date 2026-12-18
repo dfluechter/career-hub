@@ -17,6 +17,7 @@ class JobStatus(models.TextChoices):
     INTERVIEW = "interview", "Vorstellungsgespräch"
     REJECTED = "rejected", "Absage"
     ACCEPTED = "accepted", "Zusage"
+    ARCHIVED = "archived", "Archiviert"
 
 
 class JobOffer(models.Model):
@@ -61,6 +62,8 @@ class JobOffer(models.Model):
 
     source_mailbox = models.EmailField(
         "E-Mail-Postfach",
+        blank=True,
+        default="",
     )
 
     source_message_id = models.CharField(

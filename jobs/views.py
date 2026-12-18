@@ -4,6 +4,7 @@ from django.core.paginator import Paginator
 from django.db.models import Q
 from django.http import HttpResponseBadRequest
 from django.shortcuts import get_object_or_404, redirect, render
+from django.urls import reverse
 from django.views.decorators.http import require_POST
 
 from mail_import.providers.config import (
@@ -11,6 +12,7 @@ from mail_import.providers.config import (
     get_newsletter_providers_for_mail_provider,
 )
 
+from .forms import JobOfferForm
 from .models import JobCategory, JobOffer, JobStatus
 
 
@@ -39,6 +41,8 @@ def job_list(request):
 
     if status in valid_statuses:
         jobs = jobs.filter(status=status)
+    else:
+        jobs = jobs.exclude(status=JobStatus.ARCHIVED)
 
     if mailbox:
         jobs = jobs.filter(source_mailbox=mailbox)
@@ -80,6 +84,48 @@ def job_list(request):
         context,
     )
 
+
+@login_required
+def job_create(request):
+    """Legt ein manuelles Stellenangebot über die Web-UI an."""
+
+    if request.method == "POST":
+        form = JobOfferForm(request.POST)
+
+        if form.is_valid():
+            job = form.save()
+
+            messages.success(
+                request,
+                f'Stellenangebot „{job.title}“ wurde angelegt.',
+            )
+
+            return redirect(
+                "jobs:detail",
+                pk=job.pk,
+            )
+    else:
+        form = JobOfferForm()
+
+    context = {
+        "form": form,
+        "page_title": "Stellenangebot anlegen",
+        "page_subtitle": (
+            "Erfasse ein Stellenangebot manuell — z. B. für "
+            "Initiativbewerbungen, Direktkontakte oder Karriereseiten."
+        ),
+        "submit_label": "Stellenangebot speichern",
+        "cancel_url": reverse("jobs:list"),
+        "back_label": "← Zurück zu den Stellenangeboten",
+    }
+
+    return render(
+        request,
+        "jobs/job_form.html",
+        context,
+    )
+
+
 @login_required
 def job_detail(request, pk):
     job = get_object_or_404(
@@ -97,6 +143,7 @@ def job_detail(request, pk):
         "job": job,
         "application": application,
         "statuses": JobStatus.choices,
+        "is_archived": job.status == JobStatus.ARCHIVED,
     }
 
     return render(
@@ -104,6 +151,62 @@ def job_detail(request, pk):
         "jobs/job_detail.html",
         context,
     )
+
+
+@login_required
+def job_update(request, pk):
+    """Bearbeitet ein bestehendes Stellenangebot (manuell oder importiert)."""
+
+    job = get_object_or_404(
+        JobOffer,
+        pk=pk,
+    )
+
+    if request.method == "POST":
+        form = JobOfferForm(
+            request.POST,
+            instance=job,
+        )
+
+        if form.is_valid():
+            updated_job = form.save()
+
+            messages.success(
+                request,
+                f'Stellenangebot „{updated_job.title}“ wurde aktualisiert.',
+            )
+
+            return redirect(
+                "jobs:detail",
+                pk=updated_job.pk,
+            )
+    else:
+        form = JobOfferForm(
+            instance=job,
+        )
+
+    context = {
+        "form": form,
+        "job": job,
+        "page_title": "Stellenangebot bearbeiten",
+        "page_subtitle": (
+            "Stammdaten korrigieren oder ergänzen. Technische "
+            "Import-Metadaten (Postfach & E-Mail-ID) bleiben geschützt."
+        ),
+        "submit_label": "Änderungen speichern",
+        "cancel_url": reverse(
+            "jobs:detail",
+            args=[job.pk],
+        ),
+        "back_label": "← Zurück zum Stellenangebot",
+    }
+
+    return render(
+        request,
+        "jobs/job_form.html",
+        context,
+    )
+
 
 @login_required
 @require_POST
@@ -146,4 +249,47 @@ def job_status_update(request, pk):
         "jobs:detail",
         pk=job.pk,
     )
-    
+
+
+@login_required
+@require_POST
+def job_toggle_archive(request, pk):
+    """Archiviert ein Stellenangebot oder stellt es aus dem Archiv wieder her."""
+
+    job = get_object_or_404(
+        JobOffer,
+        pk=pk,
+    )
+
+    if job.status == JobStatus.ARCHIVED:
+        has_application = getattr(job, "application", None) is not None
+        job.status = (
+            JobStatus.PREPARING
+            if has_application
+            else JobStatus.NEW
+        )
+        message = (
+            f'Stellenangebot „{job.title}“ wurde wiederhergestellt.'
+        )
+    else:
+        job.status = JobStatus.ARCHIVED
+        message = (
+            f'Stellenangebot „{job.title}“ wurde archiviert.'
+        )
+
+    job.save(
+        update_fields=[
+            "status",
+            "updated_at",
+        ]
+    )
+
+    messages.success(
+        request,
+        message,
+    )
+
+    return redirect(
+        "jobs:detail",
+        pk=job.pk,
+    )

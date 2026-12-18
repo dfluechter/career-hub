@@ -94,7 +94,7 @@ Legende Status: `Umgesetzt` (im Code verifiziert), `Offen (v0.1.0)` (zwingend f�
 | `FR-JOB-03` | Stellen-Detailansicht & externer Link | `v0.1.0` | `Umgesetzt` | Muss | `/jobs/<pk>/` zeigt alle Metadaten (`category`, `status`, `source`, `source_mailbox`, `received_at`, `source_message_id`), einen Link `Stellenanzeige öffnen ↗` (mit `rel="noopener noreferrer"`, falls `job_url` gesetzt) sowie den aktuellen Bewerbungsstatus. Nicht existente `pk` liefern `404`. |
 | `FR-JOB-04` | Stellenstatus aktualisieren | `v0.1.0` | `Umgesetzt` | Muss | `POST /jobs/<pk>/status/` validiert `status` gegen `JobStatus.choices` (ungültig → HTTP `400`, GET → HTTP `405`), speichert `status` + `updated_at`, setzt eine Erfolgs-Message und leitet auf `jobs:detail` um. |
 | `FR-JOB-05` | Anzeige des Herkunfts-Badges in `/jobs/` | `v0.1.0` | `Umgesetzt` | Soll | Wenn `job.source` nicht leer ist, zeigt die Job-Karte in `/jobs/` ein Quellen-Badge an. |
-| `FR-JOB-06` | Manuelles Erstellen, Bearbeiten & Archivieren von Stellen | `v0.2.0` | `Geplant (v0.2.0)` | Soll | Web-UI-Formulare zum Anlegen manueller Stellenangebote (z. B. Initiativbewerbung / Direktkontakt mit automatisch generierter `manual:<uuid>`-ID) sowie zum Bearbeiten von Titel, Unternehmen, Standort, Kategorie und URL. |
+| `FR-JOB-06` | Manuelles Erstellen, Bearbeiten & Archivieren von Stellen | `v0.2.0` | `Umgesetzt` | Soll | Web-UI-Formulare `/jobs/new/` und `/jobs/<pk>/edit/` zum Anlegen manueller Stellenangebote (mit automatisch generierter `manual:<uuid>`-ID und leerem `source_mailbox`) sowie zum Bearbeiten aller Stellen (unter Schutz von `source_message_id` & `source_mailbox`), plus `JobStatus.ARCHIVED` (`POST /jobs/<pk>/archive/`) mit Standard-Ausblendung in `/jobs/` und Dashboard. |
 
 ### 4.4 Bewerbungen (`APP`)
 
@@ -165,7 +165,7 @@ Legende Status: `Umgesetzt` (im Code verifiziert), `Offen (v0.1.0)` (zwingend f�
 | `NFR-UX-01` | Design & Sprache | Einheitliches Dark-UI (`Slate-950` / `Slate-900` / `Blue-600` / `Emerald-600`) gemäß [ui-design-specification.md](ui-design-specification.md); alle Nutzertexte, Labels, Fehlermeldungen und Flash-Messages durchgängig auf Deutsch. |
 | `NFR-UX-02` | Barrierefreiheit | `<html lang="de">`, explizite `<label for="...">`-Zuordnungen, `aria-label` für Navigationen, `aria-live="polite"` für Flash-Messages und `role="alert"` für Fehlerboxen. |
 | `NFR-MAINT-01` | Wartbarkeit | Saubere Trennung in fokussierte Django-Apps (`dashboard`, `jobs`, `applications`, `documents`, `certificates`, `mail_import`) ohne zyklische Abhängigkeiten. |
-| `NFR-MAINT-02` | Testbarkeit | Alle produktiven Änderungen werden durch automatisierte Tests abgesichert (aktuelle Baseline: `134` Tests; `manage.py check` fehlerfrei; Mail-Import-Tests ausschließlich mit lokalen Fixtures/Mocks ohne Live-Gmail-Zugriff). |
+| `NFR-MAINT-02` | Testbarkeit | Alle produktiven Änderungen werden durch automatisierte Tests abgesichert (aktuelle Baseline: `144` Tests; `manage.py check` fehlerfrei; Mail-Import-Tests ausschließlich mit lokalen Fixtures/Mocks ohne Live-Gmail-Zugriff). |
 
 ---
 

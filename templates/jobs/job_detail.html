@@ -132,30 +132,51 @@
             </div>
 
 
-            {% if job.job_url %}
-
+            <div class="flex shrink-0 flex-wrap gap-2">
                 <a
-                    href="{{ job.job_url }}"
-                    target="_blank"
-                    rel="noopener noreferrer"
+                    href="{% url 'jobs:update' job.pk %}"
                     class="
-                        shrink-0
                         rounded-lg
-                        bg-blue-600
+                        border
+                        border-slate-700
                         px-4
                         py-2.5
                         text-center
                         text-sm
-                        font-semibold
-                        text-white
+                        font-medium
+                        text-slate-300
                         transition
-                        hover:bg-blue-500
+                        hover:bg-slate-800
+                        hover:text-white
                     "
                 >
-                    Stellenanzeige öffnen ↗
+                    Bearbeiten
                 </a>
 
-            {% endif %}
+                {% if job.job_url %}
+
+                    <a
+                        href="{{ job.job_url }}"
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        class="
+                            rounded-lg
+                            bg-blue-600
+                            px-4
+                            py-2.5
+                            text-center
+                            text-sm
+                            font-semibold
+                            text-white
+                            transition
+                            hover:bg-blue-500
+                        "
+                    >
+                        Stellenanzeige öffnen ↗
+                    </a>
+
+                {% endif %}
+            </div>
 
         </div>
 
@@ -274,7 +295,11 @@
                             sm:col-span-2
                         "
                     >
-                        {{ job.source_mailbox }}
+                        {% if job.source_mailbox %}
+                            {{ job.source_mailbox }}
+                        {% else %}
+                            –
+                        {% endif %}
                     </dd>
 
                 </div>
@@ -518,6 +543,55 @@
                 </div>
 
             {% endif %}
+
+            <form
+                method="post"
+                action="{% url 'jobs:toggle-archive' job.pk %}"
+                class="mt-6 border-t border-slate-800 pt-6"
+            >
+                {% csrf_token %}
+
+                {% if is_archived %}
+                    <button
+                        type="submit"
+                        class="
+                            w-full
+                            rounded-lg
+                            border
+                            border-emerald-500/30
+                            px-4
+                            py-2.5
+                            text-sm
+                            font-medium
+                            text-emerald-300
+                            transition
+                            hover:bg-emerald-500/10
+                        "
+                    >
+                        Aus Archiv wiederherstellen
+                    </button>
+                {% else %}
+                    <button
+                        type="submit"
+                        class="
+                            w-full
+                            rounded-lg
+                            border
+                            border-slate-700
+                            px-4
+                            py-2.5
+                            text-sm
+                            font-medium
+                            text-slate-300
+                            transition
+                            hover:bg-slate-800
+                            hover:text-white
+                        "
+                    >
+                        Stelle archivieren
+                    </button>
+                {% endif %}
+            </form>
 
         </aside>
 

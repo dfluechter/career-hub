@@ -1,0 +1,283 @@
+{% extends "base.html" %}
+
+{% block title %}
+{{ page_title }} | Career Hub
+{% endblock %}
+
+{% block content %}
+
+<div class="mx-auto max-w-3xl">
+
+    <a
+        href="{{ cancel_url }}"
+        class="text-sm font-medium text-slate-400 transition hover:text-white"
+    >
+        {{ back_label }}
+    </a>
+
+    <div
+        class="
+            mt-6
+            rounded-2xl
+            border
+            border-slate-800
+            bg-slate-900
+            p-6
+        "
+    >
+        <p class="text-sm font-medium text-blue-400">
+            Stellenangebote
+        </p>
+
+        <h1 class="mt-1 text-2xl font-bold tracking-tight text-slate-100">
+            {{ page_title }}
+        </h1>
+
+        <p class="mt-2 text-sm text-slate-400">
+            {{ page_subtitle }}
+        </p>
+
+        <form
+            method="post"
+            class="mt-8 space-y-5"
+        >
+            {% csrf_token %}
+
+            {% if form.non_field_errors %}
+                <div
+                    role="alert"
+                    class="
+                        rounded-xl
+                        border
+                        border-red-500/20
+                        bg-red-500/10
+                        px-4
+                        py-3
+                        text-sm
+                        text-red-300
+                    "
+                >
+                    {% for error in form.non_field_errors %}
+                        <p>{{ error }}</p>
+                    {% endfor %}
+                </div>
+            {% endif %}
+
+            <!-- Stellenbezeichnung -->
+            <div>
+                <label
+                    for="{{ form.title.id_for_label }}"
+                    class="mb-2 block text-sm font-medium text-slate-300"
+                >
+                    {{ form.title.label }}
+                </label>
+
+                {{ form.title }}
+
+                {% for error in form.title.errors %}
+                    <p role="alert" class="mt-2 text-sm text-red-400">
+                        {{ error }}
+                    </p>
+                {% endfor %}
+            </div>
+
+            <!-- Unternehmen & Standort -->
+            <div class="grid gap-5 sm:grid-cols-2">
+                <div>
+                    <label
+                        for="{{ form.company.id_for_label }}"
+                        class="mb-2 block text-sm font-medium text-slate-300"
+                    >
+                        {{ form.company.label }}
+                    </label>
+
+                    {{ form.company }}
+
+                    {% for error in form.company.errors %}
+                        <p role="alert" class="mt-2 text-sm text-red-400">
+                            {{ error }}
+                        </p>
+                    {% endfor %}
+                </div>
+
+                <div>
+                    <label
+                        for="{{ form.location.id_for_label }}"
+                        class="mb-2 block text-sm font-medium text-slate-300"
+                    >
+                        {{ form.location.label }}
+                    </label>
+
+                    {{ form.location }}
+
+                    {% for error in form.location.errors %}
+                        <p role="alert" class="mt-2 text-sm text-red-400">
+                            {{ error }}
+                        </p>
+                    {% endfor %}
+                </div>
+            </div>
+
+            <!-- Kategorie & Status -->
+            <div class="grid gap-5 sm:grid-cols-2">
+                <div>
+                    <label
+                        for="{{ form.category.id_for_label }}"
+                        class="mb-2 block text-sm font-medium text-slate-300"
+                    >
+                        {{ form.category.label }}
+                    </label>
+
+                    {{ form.category }}
+
+                    {% for error in form.category.errors %}
+                        <p role="alert" class="mt-2 text-sm text-red-400">
+                            {{ error }}
+                        </p>
+                    {% endfor %}
+                </div>
+
+                <div>
+                    <label
+                        for="{{ form.status.id_for_label }}"
+                        class="mb-2 block text-sm font-medium text-slate-300"
+                    >
+                        {{ form.status.label }}
+                    </label>
+
+                    {{ form.status }}
+
+                    {% for error in form.status.errors %}
+                        <p role="alert" class="mt-2 text-sm text-red-400">
+                            {{ error }}
+                        </p>
+                    {% endfor %}
+                </div>
+            </div>
+
+            <!-- Stellenanzeige URL -->
+            <div>
+                <label
+                    for="{{ form.job_url.id_for_label }}"
+                    class="mb-2 block text-sm font-medium text-slate-300"
+                >
+                    {{ form.job_url.label }}
+                </label>
+
+                {{ form.job_url }}
+
+                {% for error in form.job_url.errors %}
+                    <p role="alert" class="mt-2 text-sm text-red-400">
+                        {{ error }}
+                    </p>
+                {% endfor %}
+            </div>
+
+            <!-- Quelle & Eingegangen am -->
+            <div class="grid gap-5 sm:grid-cols-2">
+                <div>
+                    <label
+                        for="{{ form.source.id_for_label }}"
+                        class="mb-2 block text-sm font-medium text-slate-300"
+                    >
+                        {{ form.source.label }}
+                    </label>
+
+                    {{ form.source }}
+
+                    {% for error in form.source.errors %}
+                        <p role="alert" class="mt-2 text-sm text-red-400">
+                            {{ error }}
+                        </p>
+                    {% endfor %}
+                </div>
+
+                <div>
+                    <label
+                        for="{{ form.received_at.id_for_label }}"
+                        class="mb-2 block text-sm font-medium text-slate-300"
+                    >
+                        {{ form.received_at.label }}
+                    </label>
+
+                    {{ form.received_at }}
+
+                    {% for error in form.received_at.errors %}
+                        <p role="alert" class="mt-2 text-sm text-red-400">
+                            {{ error }}
+                        </p>
+                    {% endfor %}
+                </div>
+            </div>
+
+            {% if job %}
+                <div
+                    class="
+                        rounded-xl
+                        border
+                        border-slate-800
+                        bg-slate-950/60
+                        p-4
+                        text-xs
+                        text-slate-400
+                    "
+                >
+                    <p class="font-medium uppercase tracking-wide text-slate-500">
+                        Geschützte Import-Metadaten
+                    </p>
+                    <div class="mt-2 grid gap-2 sm:grid-cols-2">
+                        <p>
+                            <span class="text-slate-500">Postfach:</span>
+                            {% if job.source_mailbox %}{{ job.source_mailbox }}{% else %}–{% endif %}
+                        </p>
+                        <p class="break-all font-mono">
+                            <span class="font-sans text-slate-500">ID:</span>
+                            {{ job.source_message_id }}
+                        </p>
+                    </div>
+                </div>
+            {% endif %}
+
+            <!-- Actions -->
+            <div class="flex flex-wrap gap-3 border-t border-slate-800 pt-6">
+                <button
+                    type="submit"
+                    class="
+                        rounded-lg
+                        bg-blue-600
+                        px-4
+                        py-2.5
+                        text-sm
+                        font-semibold
+                        text-white
+                        transition
+                        hover:bg-blue-500
+                    "
+                >
+                    {{ submit_label }}
+                </button>
+
+                <a
+                    href="{{ cancel_url }}"
+                    class="
+                        rounded-lg
+                        border
+                        border-slate-700
+                        px-4
+                        py-2.5
+                        text-sm
+                        text-slate-300
+                        transition
+                        hover:bg-slate-800
+                        hover:text-white
+                    "
+                >
+                    Abbrechen
+                </a>
+            </div>
+        </form>
+    </div>
+
+</div>
+
+{% endblock %}

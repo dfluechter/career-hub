@@ -4,13 +4,17 @@ from django.shortcuts import render
 from applications.models import Application
 from certificates.models import Certificate
 from documents.models import Document, DocumentType
-from jobs.models import JobOffer
+from jobs.models import JobOffer, JobStatus
 
 
 @login_required
 def dashboard(request):
+    active_jobs = JobOffer.objects.exclude(
+        status=JobStatus.ARCHIVED,
+    )
+
     context = {
-        "job_count": JobOffer.objects.count(),
+        "job_count": active_jobs.count(),
         "application_count": Application.objects.count(),
         "document_count": Document.objects.count(),
         "certificate_count": Certificate.objects.count(),
@@ -22,7 +26,7 @@ def dashboard(request):
             document_type=DocumentType.COVER_LETTER,
             active=True,
         ).count(),
-        "latest_jobs": JobOffer.objects.all()[:5],
+        "latest_jobs": active_jobs[:5],
     }
 
     return render(
