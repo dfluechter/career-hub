@@ -11,14 +11,15 @@
 Auch wenn Career Hub ausschließlich lokal betrieben wird (`ADR-001`), gelten verbindliche Sicherheitsstandards:
 
 1. **Authentifizierungspflicht:** Alle fachlichen Views (`dashboard`, `jobs`, `applications`, `documents`, `certificates`, `mail_import`) sind mit `@login_required` geschützt (`LOGIN_URL = "/accounts/login/"`).
-2. **HTTP-Methoden & CSRF:** Alle schreibenden/ändernden Aktionen (`jobs:status-update`, `applications:create`, `documents:toggle-active`, `documents:delete`, `certificates:toggle-active`, `certificates:delete`, `mail_import:run-gmail`, `logout`) verwenden ausschließlich `POST` (`@require_POST`) mit Django-CSRF-Schutz.
+2. **HTTP-Methoden & CSRF:** Alle schreibenden/ändernden Aktionen (`jobs:status-update`, `jobs:toggle-archive`, `applications:create`, `applications:delete`, `documents:toggle-active`, `documents:delete`, `certificates:toggle-active`, `certificates:delete`, `mail_import:run-gmail`, `logout`) verwenden ausschließlich `POST` (`@require_POST`) mit Django-CSRF-Schutz.
 3. **Upload-Sicherheit (`ADR-008`):**
    - `DocumentForm`: ausschließlich `.docx`, max. `10 MB`, ZIP-Validierung auf `[Content_Types].xml` und `word/document.xml`.
    - `CertificateForm`: ausschließlich `.pdf`, max. `15 MB`, Magic-Byte-Prüfung auf `%PDF-`.
    - Auslieferung ausschließlich über geschützte Download-Views (`FileResponse(..., as_attachment=True)`).
 4. **Sichere Redirects & externe Links:**
-   - Redirect-Ziele aus Query/POST (`next` bei `mail_import:run-gmail`) werden über `django.utils.http.url_has_allowed_host_and_scheme` geprüft.
+   - Redirect-Ziele aus Query/POST (`next` bei `mail_import:run-gmail` und `applications:update`) werden über `django.utils.http.url_has_allowed_host_and_scheme` geprüft.
    - Externe Links (`job_url`, `credential_url`) verwenden `target="_blank" rel="noopener noreferrer"`.
+5. **Abhängigkeits-Audit:** Vor Releases und nach Paket-Updates prüft `uv run --with pip-audit pip-audit` alle Python-Abhängigkeiten auf bekannte Schwachstellen (verifiziert: `0` bekannte Schwachstellen mit `django>=5.2.20,<5.3` und `semver>=3.2.2`).
 
 ---
 

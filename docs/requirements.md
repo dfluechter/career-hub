@@ -1,9 +1,9 @@
 # 📋 Projektanforderungen (PRD) – Career Hub
 
 > **Dokumenttyp:** Verbindliches Pflichtenheft (Product Requirements Document)
-> **Produktversion:** `v0.1.0` (aktueller Scope) & `v0.2.0` (geplanter Ausbau)
+> **Produktversion:** `v0.3.0` (`v0.1.0` & `v0.2.0` vollständig umgesetzt)
 > **Autor / Eigentümer:** Dominik Flüchter
-> **Letzte Aktualisierung:** 2026-12-12 (Basis-Commit `052faed`)
+> **Letzte Aktualisierung:** 2026-12-18 (Basis-Stand `v0.3.0` + Security-Fix `ff41a9b`)
 
 ---
 
@@ -154,7 +154,7 @@ Legende Status: `Umgesetzt` (im Code verifiziert), `Offen (v0.1.0)` (zwingend f�
 | ID | Kategorie | Anforderung & Messkriterium |
 |---|---|---|
 | `NFR-SEC-01` | Sicherheit | Alle Web-Views außer `/accounts/login/` erfordern eine aktive Session (`@login_required`); alle schreibenden/löschenden/importierenden Endpoints erfordern `POST` (`@require_POST`) und gültiges CSRF-Token. |
-| `NFR-SEC-02` | Secrets | `.env`, `.secrets/gmail-credentials.json`, `.secrets/gmail-token.json` und `media/` dürfen niemals in Git versioniert werden (`git check-ignore` muss für alle greifen). |
+| `NFR-SEC-02` | Secrets | `.env`, `.secrets/gmail-credentials.json`, `.secrets/gmail-token.json`, `media/` und `logs/` dürfen niemals in Git versioniert werden (`git check-ignore` muss für alle greifen). |
 | `NFR-SEC-03` | Datei-Validierung | Uploads werden sowohl über Dateierweiterung (`FileExtensionValidator`), Dateigröße (`10 MB` DOCX, `15 MB` PDF) als auch über Dateistruktur/-Signatur (ZIP-XML bei DOCX, `%PDF-` bei PDF) validiert. |
 | `NFR-SEC-04` | Externe Links | Alle externen Links (`job_url`, `credential_url`) öffnen mit `target="_blank" rel="noopener noreferrer"`. |
 | `NFR-PRIV-01` | Datenschutz / Lokalität | Keine externen Tracking-Skripte, keine Laufzeit-CDNs für Styles/Icons in produktiven Templates; Tailwind CSS wird lokal via `django-tailwind-cli` kompiliert. |
@@ -179,6 +179,6 @@ Legende Status: `Umgesetzt` (im Code verifiziert), `Offen (v0.1.0)` (zwingend f�
 | **`Certificate`** | Ein Qualifikationsnachweis als PDF-Datei (`.pdf`) mit Anbieter, Kategorie, Ausstellungs-/Ablaufdatum und optionaler `credential_id` / `credential_url`. |
 | **`MailProvider`** | Technisches Transport-/Empfangspostfach auf Scope-Ebene (`gmail`, `webde`). |
 | **`NewsletterProvider`** | Konfigurierbarer Anbieter von Job-Newslettern (z. B. `xing`), der exakt einem `MailProvider`, einem Absender, einem Gmail-Label und einem Parser zugeordnet ist. |
-| **`source`** | Fachliche Herkunft/Portal einer Stelle (`"xing"`, `"linkedin"`, `"email"` bzw. ab `v0.2.0` `"manual"`). |
+| **`source`** | Fachliche Herkunft/Portal einer Stelle (`"xing"`, `"linkedin"`, `"stepstone"`, `"indeed"`, `"email"` oder `"manual"`). |
 | **`source_mailbox`** | E-Mail-Adresse des **ursprünglichen Postfachs**, in dem die Stellenmail ursprünglich eingegangen ist (z. B. `@web.de` bei manueller Weiterleitung, sonst die Gmail-Adresse). |
 | **`source_message_id`** | Eindeutiger, normalisierter Duplikatschutz-Schlüssel pro Stelle (`linkedin:<id>`, `xing:<slug_oder_hash>`, Fallback `<normalized_message_id>[#<index>]`, maximal 255 Zeichen). |

@@ -1,8 +1,8 @@
 # 🏗️ Systemarchitektur & Datenmodell – Career Hub
 
 > **Dokumenttyp:** Verbindliche Architektur- und Schnittstellenspezifikation
-> **Tech-Stack:** Python `>=3.12` · Django `>=5.2,<5.3` · PostgreSQL 17.x · Tailwind CSS v4 (`django-tailwind-cli`) · `uv`
-> **Basis-Stand:** Commit `052faed` (inkl. Zielverträge für offene `v0.1.0`-Pakete und Ausblick `v0.2.0`)
+> **Tech-Stack:** Python `>=3.12` · Django `>=5.2.20,<5.3` · PostgreSQL 17.x · Tailwind CSS v4 (`django-tailwind-cli`) · `uv`
+> **Basis-Stand:** Release `v0.3.0` (`AP-1` bis `AP-13` vollständig umgesetzt, `157 Tests`)
 
 ---
 
@@ -12,8 +12,10 @@ Career Hub ist ein **rein lokal betriebener, modularer Django-Monolith** (`ADR-0
 
 ```mermaid
 flowchart TD
-    U["Benutzer (Browser / CLI)"] -->|"HTTPS/HTTP lokal :8000"| DJ["Django 5.2 Monolith (config)"]
+    U["Benutzer (Browser / CLI)"] -->|"HTTP lokal :8000"| DJ["Django 5.2 Monolith (config)"]
     U -->|"uv run python manage.py import_gmail_jobs"| MI["App: mail_import"]
+    TS["Windows Task Scheduler (optional, scripts/)"] -->|"--non-interactive"| MI
+    TS --> LOG[("Lokale Logs: logs/")]
 
     subgraph "Fach-Apps & UI"
         DJ --> AUTH["django.contrib.auth & admin"]
@@ -46,30 +48,30 @@ flowchart TD
 |---|---|---|---|
 | `config` | Projekt-Settings, Root-Routing, WSGI/ASGI | Alle `INSTALLED_APPS` | Umgesetzt (`AP-9`) |
 | `dashboard` | Aggregierte KPI-Übersicht, letzte 5 Stellen, Profil-Quicklinks | `jobs`, `applications`, `documents`, `certificates` | Umgesetzt (`AP-5`) |
-| `jobs` | `JobOffer`-Domäne, Suche, Filter, Pagination, Detail & Status-Update | `mail_import.providers.config` (aktive Gmail-Provider für Scope-Dropdown) | Umgesetzt (`v0.1` UI; `v0.2` CRUD) |
-| `applications` | `Application`-Domäne (1:1 zu `JobOffer`), Anlage aus Job-Detail, Übersicht | `jobs`, `documents` (ab `v0.2`: `certificates`) | Umgesetzt (`v0.1` UI; `v0.2` Edit) |
+| `jobs` | `JobOffer`-Domäne, Suche, Filter, Pagination, Detail, manuelles CRUD (`/jobs/new/`, `/jobs/<pk>/edit/`), Status-Update & Archivieren | `mail_import.providers.config` (`get_gmail_routed_newsletter_providers` für Scope-Dropdown) | Umgesetzt (`AP-12`) |
+| `applications` | `Application`-Domäne (1:1 zu `JobOffer`), Anlage, Web-UI-Bearbeitung, Filter (`q`, `status`), Löschen & Zertifikats-M2M | `jobs`, `documents`, `certificates` | Umgesetzt (`AP-10`/`AP-11`) |
 | `documents` | Verwaltung aktiver/inaktiver `.docx`-Lebensläufe & Anschreiben | Keine auf andere Fach-Apps | Umgesetzt |
 | `certificates` | Verwaltung aktiver/inaktiver `.pdf`-Zertifikate mit Metadaten | Keine auf andere Fach-Apps | Umgesetzt |
-| `mail_import` | Provider-Config, Gmail-Client, MIME-/Portal-Parser, Classifier, Importer, CLI & UI-Trigger | `jobs` | Umgesetzt (`AP-6`–`AP-8`) |
+| `mail_import` | Provider-Config (`xing`, `linkedin`, `stepstone`, `indeed`), Gmail-Client, MIME-/Portal-Parser, Classifier, Importer, CLI (`--non-interactive`) & UI-Trigger | `jobs` | Umgesetzt (`AP-6`–`AP-8`, `AP-13`) |
 
 ### Verbindliche Abhängigkeitsregeln
 
-1. **Keine zyklischen App-Imports:** `documents` und `certificates` importieren **niemals** aus anderen Fach-Apps; `jobs` nutzt ausschließlich die zustandslose Provider-Registry `mail_import.providers.config` (`get_newsletter_providers_for_mail_provider`, `MailProvider`) zur Befüllung der Import-Auswahl.
-2. **Einseitige Kopplung `applications` → `jobs` / `documents`:** Nur `applications` referenziert `JobOffer` und `Document` (bzw. in `v0.2.0` `Certificate`). Im `jobs`-Template wird `job.application` ausschließlich über den Reverse-Accessor gelesen.
+1. **Keine zyklischen App-Imports:** `documents` und `certificates` importieren **niemals** aus anderen Fach-Apps; `jobs` nutzt ausschließlich die zustandslose Provider-Registry `mail_import.providers.config` (`get_gmail_routed_newsletter_providers`) zur Befüllung der Import-Auswahl.
+2. **Einseitige Kopplung `applications` → `jobs` / `documents` / `certificates`:** Nur `applications` referenziert `JobOffer`, `Document` und `Certificate`. Im `jobs`-Template wird `job.application` ausschließlich über den Reverse-Accessor gelesen.
 3. **Orchestrierung ausschließlich über Services:** Sowohl das CLI (`import_gmail_jobs`) als auch die Web-View (`mail_import:run-gmail`) rufen denselben Service in `mail_import/services/` auf und enthalten selbst keine Parsing- oder Import-Logik.
 
 ---
 
 ## 3. Datenmodell & Entity-Relationship-Diagramm
 
-### 3.1 ER-Diagramm (`v0.1.0` Ist-Stand + `v0.2.0` Erweiterung)
+### 3.1 ER-Diagramm (Aktueller Ist-Stand `v0.3.0`)
 
 ```mermaid
 erDiagram
     JOB_OFFER ||--o| APPLICATION : "1:1 (job)"
     DOCUMENT ||--o{ APPLICATION : "0..N als cv"
     DOCUMENT ||--o{ APPLICATION : "0..N als cover_letter"
-    APPLICATION }o--o{ CERTIFICATE : "v0.2.0 geplant (M2M)"
+    APPLICATION }o--o{ CERTIFICATE : "M2M (certificates)"
 
     JOB_OFFER {
         bigint id PK
@@ -138,17 +140,17 @@ erDiagram
 | `location` | `CharField(255)` | `blank=True` | – | `""` | Standort |
 | `category` | `CharField(30)` | Pflicht | `db_index=True` | `JobCategory.OTHER` | Berufliche Zielkategorie |
 | `status` | `CharField(20)` | Pflicht | `db_index=True` | `JobStatus.NEW` | Stellenstatus |
-| `source` | `CharField(100)` | `blank=True` | – | `""` | Erkanntes Portal (`xing`, `linkedin`, `email`) |
-| `source_mailbox` | `EmailField(254)` | Pflicht | – | – | Ursprüngliches Empfangspostfach |
-| `source_message_id` | `CharField(255)` | Pflicht | `unique=True` | – | Normalisierter Duplikatschlüssel |
+| `source` | `CharField(100)` | `blank=True` | – | `""` | Erkanntes Portal (`xing`, `linkedin`, `stepstone`, `indeed`, `email`, `manual`) |
+| `source_mailbox` | `EmailField(254)` | `blank=True` | – | `""` | Ursprüngliches Empfangspostfach (leer bei manuell erfassten Stellen) |
+| `source_message_id` | `CharField(255)` | Pflicht | `unique=True` | – | Normalisierter Duplikatschlüssel (`linkedin:<id>`, `xing:...`, `stepstone:...`, `indeed:<jk>`, `manual:<uuid>`) |
 | `job_url` | `URLField(1000)` | `blank=True` | – | `""` | Kanonische URL zur Stellenanzeige |
-| `received_at` | `DateTimeField` | Pflicht | `db_index=True` | – | Empfangszeitpunkt aus E-Mail `Date`-Header |
+| `received_at` | `DateTimeField` | Pflicht | `db_index=True` | – | Empfangs- bzw. Erfassungszeitpunkt |
 | `created_at` | `DateTimeField` | Auto | – | `auto_now_add=True` | Erstellungszeitpunkt in DB |
 | `updated_at` | `DateTimeField` | Auto | – | `auto_now=True` | Letzte Änderung in DB |
 
 **Enums in `jobs/models.py`:**
 - **`JobCategory`:** `it_technician` (*IT-Techniker*), `software_developer` (*Software Entwickler*), `data_analyst` (*Data Analyst*), `software_tester` (*Software Tester*), `other` (*Sonstige*).
-- **`JobStatus`:** `new` (*Neu*), `saved` (*Gemerkt*), `preparing` (*Bewerbung vorbereiten*), `applied` (*Beworben*), `interview` (*Vorstellungsgespräch*), `rejected` (*Absage*), `accepted` (*Zusage*).
+- **`JobStatus`:** `new` (*Neu*), `saved` (*Gemerkt*), `preparing` (*Bewerbung vorbereiten*), `applied` (*Beworben*), `interview` (*Vorstellungsgespräch*), `rejected` (*Absage*), `accepted` (*Zusage*), `archived` (*Archiviert*).
 
 ### 3.3 Entität: `applications.models.Application`
 
@@ -157,18 +159,16 @@ erDiagram
 | Feld | Typ / Relation | Null / Blank | `on_delete` / Constraint | Default / Choices | Bedeutung |
 |---|---|---|---|---|---|
 | `job` | `OneToOneField(JobOffer)` | Pflicht | `CASCADE`, `related_name="application"` | – | Eindeutig zugeordnetes Stellenangebot |
-| `cv` | `ForeignKey(Document)` | `null=True, blank=True` | `SET_NULL`, `limit_choices_to={"document_type": "cv", "active": True}`, `related_name="cv_applications"` | `None` | Zugeordneter Lebenslauf |
-| `cover_letter` | `ForeignKey(Document)` | `null=True, blank=True` | `SET_NULL`, `limit_choices_to={"document_type": "cover_letter", "active": True}`, `related_name="cover_letter_applications"` | `None` | Zugeordnetes Anschreiben |
+| `cv` | `ForeignKey(Document)` | `null=True, blank=True` | `SET_NULL`, `limit_choices_to={"document_type": "cv"}`, `related_name="cv_applications"` | `None` | Zugeordneter Lebenslauf (Formular filtert aktiv + bereits zugeordnet) |
+| `cover_letter` | `ForeignKey(Document)` | `null=True, blank=True` | `SET_NULL`, `limit_choices_to={"document_type": "cover_letter"}`, `related_name="cover_letter_applications"` | `None` | Zugeordnetes Anschreiben (Formular filtert aktiv + bereits zugeordnet) |
+| `certificates` | `ManyToManyField(Certificate)` | `blank=True` | `related_name="applications"` | – | Zugeordnete PDF-Zertifikate (`AP-11`, Formular filtert aktiv + bereits zugeordnet) |
 | `status` | `CharField(20)` | Pflicht | `db_index=True` | `ApplicationStatus.PREPARING` | Bewerbungsstatus |
 | `notes` | `TextField` | `blank=True` | – | `""` | Persönliche Notizen |
-| `submitted_at` | `DateTimeField` | `null=True, blank=True` | – | `None` | Zeitpunkt des Versands |
+| `submitted_at` | `DateTimeField` | `null=True, blank=True` | – | `None` | Zeitpunkt des Versands (Auto-Setzen bei `submitted`, falls leer) |
 | `created_at` | `DateTimeField` | Auto | – | `auto_now_add=True` | Erstellungszeitpunkt |
 | `updated_at` | `DateTimeField` | Auto | – | `auto_now=True` | Letzte Änderung |
 
 **Enum `ApplicationStatus`:** `preparing` (*In Vorbereitung*), `ready` (*Bereit*), `submitted` (*Beworben*), `interview` (*Vorstellungsgespräch*), `rejected` (*Absage*), `accepted` (*Zusage*).
-
-**Geplante Erweiterung `v0.2.0` (`AP-11`):**
-- `certificates = models.ManyToManyField("certificates.Certificate", blank=True, related_name="applications", limit_choices_to={"active": True}, verbose_name="Zertifikate")`.
 
 ### 3.4 Entität: `documents.models.Document`
 
@@ -211,7 +211,7 @@ erDiagram
 
 ## 4. URL- & HTTP-Schnittstellenvertrag
 
-### 4.1 Bestehende Routen (`v0.1.0` Ist-Stand)
+### 4.1 Umgesetzte Routen (`v0.3.0` Gesamtstand)
 
 | Pfad | URL-Name | Methoden | Schutz | View / Ziel | Antwortverhalten |
 |---|---|---|---|---|---|
@@ -219,12 +219,17 @@ erDiagram
 | `/admin/` | `admin:*` | `GET`/`POST` | Staff/Superuser | Django Admin | Admin-Oberfläche |
 | `/accounts/login/` | `login` | `GET`/`POST` | Öffentlich | `LoginView` | `templates/registration/login.html` |
 | `/accounts/logout/` | `logout` | `POST` | CSRF | `LogoutView` | `302` → `/accounts/login/` |
-| `/dashboard/` | `dashboard:index` | `GET` | `@login_required` | `dashboard.views.dashboard` | `200` `dashboard/index.html` |
-| `/jobs/` | `jobs:list` | `GET` | `@login_required` | `jobs.views.job_list` | `200` `jobs/job_list.html` |
+| `/dashboard/` | `dashboard:index` | `GET` | `@login_required` | `dashboard.views.dashboard` | `200` `dashboard/index.html` (exkl. archivierter Stellen) |
+| `/jobs/` | `jobs:list` | `GET` | `@login_required` | `jobs.views.job_list` | `200` `jobs/job_list.html` (exkl. archivierter Stellen, außer `status=archived`) |
+| `/jobs/new/` | `jobs:create` | `GET`/`POST` | `@login_required`, CSRF | `jobs.views.job_create` | `200` Form / `302` → `jobs:detail` (`AP-12`) |
 | `/jobs/<int:pk>/` | `jobs:detail` | `GET` | `@login_required` | `jobs.views.job_detail` | `200` `jobs/job_detail.html` / `404` |
+| `/jobs/<int:pk>/edit/` | `jobs:update` | `GET`/`POST` | `@login_required`, CSRF | `jobs.views.job_update` | `200` Form / `302` → `jobs:detail` (`AP-12`) |
 | `/jobs/<int:pk>/status/` | `jobs:status-update` | `POST` | `@login_required`, `@require_POST`, CSRF | `jobs.views.job_status_update` | `302` → `jobs:detail` (`400` bei ungültigem Status, `405` bei GET) |
-| `/applications/` | `applications:list` | `GET` | `@login_required` | `applications.views.application_list` | `200` `applications/application_list.html` |
-| `/applications/create/<int:job_pk>/` | `applications:create` | `POST` | `@login_required`, `@require_POST`, CSRF | `applications.views.application_create` | `302` → `jobs:detail` |
+| `/jobs/<int:pk>/archive/` | `jobs:toggle-archive` | `POST` | `@login_required`, `@require_POST`, CSRF | `jobs.views.job_toggle_archive` | Schaltet `ARCHIVED` ↔ `NEW`/`PREPARING`, `302` → `jobs:detail` (`AP-12`) |
+| `/applications/` | `applications:list` | `GET` | `@login_required` | `applications.views.application_list` | `200` `applications/application_list.html` (mit Filter `q`, `status` & Zertifikaten) |
+| `/applications/create/<int:job_pk>/` | `applications:create` | `POST` | `@login_required`, `@require_POST`, CSRF | `applications.views.application_create` | `302` → `applications:update` (`AP-10`) |
+| `/applications/<int:pk>/edit/` | `applications:update` | `GET`/`POST` | `@login_required`, CSRF | `applications.views.application_update` | `200` Form / `302` → sicheres `next` oder `applications:list` (`AP-10`/`AP-11`) |
+| `/applications/<int:pk>/delete/` | `applications:delete` | `POST` | `@login_required`, `@require_POST`, CSRF | `applications.views.application_delete` | Löscht nur `Application` (`ADR-007`), `302` → `applications:list` (`AP-10`) |
 | `/documents/` | `documents:list` | `GET` | `@login_required` | `documents.views.document_list` | `200` `documents/document_list.html` |
 | `/documents/upload/` | `documents:create` | `GET`/`POST` | `@login_required`, CSRF | `documents.views.document_create` | `200` Form / `302` → `documents:list` |
 | `/documents/<int:pk>/edit/` | `documents:update` | `GET`/`POST` | `@login_required`, CSRF | `documents.views.document_update` | `200` Form / `302` → `documents:list` |
@@ -237,20 +242,7 @@ erDiagram
 | `/certificates/<int:pk>/download/` | `certificates:download` | `GET` | `@login_required` | `certificates.views.certificate_download` | `200` `FileResponse(as_attachment=True)` |
 | `/certificates/<int:pk>/toggle-active/` | `certificates:toggle-active` | `POST` | `@login_required`, `@require_POST`, CSRF | `certificates.views.certificate_toggle_active` | `302` → `certificates:list` |
 | `/certificates/<int:pk>/delete/` | `certificates:delete` | `POST` | `@login_required`, `@require_POST`, CSRF | `certificates.views.certificate_delete` | `302` → `certificates:list` |
-
-### 4.2 Umgesetzte Route `mail_import` (`v0.1.0`, `AP-8`)
-
-| Pfad | URL-Name | Methode | Schutz | View / Ziel | Antwortverhalten |
-|---|---|---|---|---|---|
 | `/mail-import/gmail/run/` | `mail_import:run-gmail` | `POST` | `@login_required`, `@require_POST`, CSRF | `mail_import.views.run_gmail_import` | Parst `scope` (`all`/`jobs`/`provider:<key>`), führt `import_gmail_jobs(max_results=25, interactive=False)` aus, setzt Flash-Message (`success`/`warning`/`error`), `302` → sicheres `next` oder `jobs:list` |
-
-### 4.3 Geplante Routen in `v0.2.0` (`AP-10`, `AP-12`)
-
-| Pfad | URL-Name | Methoden | Zielversion | Zweck |
-|---|---|---|---|---|
-| `/applications/<int:pk>/edit/` | `applications:update` | `GET`/`POST` | `v0.2.0` (`AP-10`/`AP-11`) | Bearbeitung von `status`, `cv`, `cover_letter`, `certificates`, `notes`, `submitted_at` |
-| `/jobs/new/` | `jobs:create` | `GET`/`POST` | `v0.2.0` (`AP-12`) | Manuelles Anlegen eines `JobOffer` |
-| `/jobs/<int:pk>/edit/` | `jobs:update` | `GET`/`POST` | `v0.2.0` (`AP-12`) | Bearbeiten eines `JobOffer` in der Web-UI |
 
 ---
 

@@ -1,7 +1,7 @@
 # 🎨 UI/UX-Spezifikation & Design-Briefing – Career Hub
 
 > **Dokumenttyp:** Verbindliche UI/UX-Spezifikation
-> **Status:** `v0.1.0`-UI vollständig umgesetzt (`AP-5` & `AP-8`-Import-Button); Bearbeitungs-Views für `v0.2.0` geplant
+> **Status:** `v0.3.0`-UI vollständig umgesetzt (`AP-1` bis `AP-13`)
 > **Tech-Stack:** Django Templates + Tailwind CSS v4 (`django-tailwind-cli`, keine Runtime-CDNs)
 > **Design-Sprache:** Modernes Dark-UI (`Slate-950` / `Slate-900` mit `Blue-600`- & `Emerald-600`-Akzenten)
 
@@ -56,7 +56,7 @@ Gemäß `ADR-006` wird der Gmail-Import bereits in `v0.1.0` direkt aus der Web-U
   - `<form method="post" action="{% url 'mail_import:run-gmail' %}">`
   - `{% csrf_token %}`
   - `<input type="hidden" name="next" value="{{ request.get_full_path }}">` (damit aktive Filter nach dem Import erhalten bleiben können, Fallback `jobs:list`).
-  - Quellen-Auswahl `<select name="scope" aria-label="Import-Quelle">` mit den Optionen `all` (`Alle Quellen (Jobs & Newsletter)`), `jobs` (`Nur CareerHub/Jobs`) sowie dynamisch für jeden aktiven Gmail-Newsletter-Anbieter `provider:<key>` (`Nur <Name>-Newsletter`).
+  - Quellen-Auswahl `<select name="scope" aria-label="Import-Quelle">` mit den Optionen `all` (`Alle Quellen (Jobs & Newsletter)`), `jobs` (`Nur CareerHub/Jobs`) sowie dynamisch für jeden Gmail-gerouteten Newsletter-Anbieter `provider:<key>` (`Nur <Name>-Newsletter`: aktuell `XING`, `LinkedIn`, `StepStone`, `Indeed`).
   - Submit-Button **`Gmail-Import starten`** (inkl. Doppelklick-Schutz via `onsubmit` mit `disabled:pointer-events-none disabled:cursor-not-allowed disabled:opacity-60`).
 - **Optionaler Hinweis im Empty State:** Im Empty State von `job_list.html` bleibt der Hinweis auf Filteranpassung bzw. Import erhalten; der Header-Button ist immer erreichbar (auch bei `0` Stellen).
 

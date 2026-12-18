@@ -22,22 +22,24 @@ Der Import wird in `v0.1.0` sowohl über das **Management Command (`import_gmail
 
 ```mermaid
 flowchart TD
-    CLI["CLI: manage.py import_gmail_jobs"] --> ORCH["Orchestrierungs-Service: import_gmail_jobs()"]
+    TS["Windows Task Scheduler (scripts/run_gmail_import.ps1)"] -->|"--non-interactive"| CLI["CLI: manage.py import_gmail_jobs"]
+    CLI --> ORCH["Orchestrierungs-Service: import_gmail_jobs()"]
     UI["Web-UI: POST /mail-import/gmail/run/"] --> ORCH
 
     ORCH --> G["GmailProvider (Read-Only OAuth v1, Service-Caching)"]
-    G --> R1["Route 1: CareerHub/Jobs (MailType.JOB)"]
-    G --> R2["Route 2: CareerHub/Newsletter/XING (MailType.NEWSLETTER)"]
+    G --> R1["Route: CareerHub/Jobs (MailType.JOB)"]
+    G --> R2["Route: CareerHub/Newsletter/XING (GMAIL: label + from)"]
+    G --> R3["Routen: LinkedIn, StepStone, Indeed (WEBDE-Weiterleitung: label-only)"]
 
-    R1 --> M1["Metadaten-Analyse: source_mailbox (web.de vs. googlemail.com) & Portal"]
-    R2 --> M2["Metadaten-Analyse: source = xing, source_mailbox = Gmail-Empfänger"]
+    R1 --> M1["Metadaten-Analyse: source_mailbox & Portal-Erkennung"]
+    R2 --> XP["XING Multi-Job-Parser (1 Mail = N Jobs)"]
+    R3 --> MP["LinkedIn / StepStone / Indeed Multi-Job-Parser (1 Mail = N Jobs)"]
 
-    M1 -->|"LinkedIn-Digest erkannt"| LP["LinkedIn Multi-Job-Parser (1 Mail = N Jobs)"]
+    M1 -->|"Portal-Mail erkannt"| MP
     M1 -->|"XING-Weiterleitung erkannt"| XP
     M1 -->|"Klassische Einzelmail"| GP["Generic Mail Parser (1 Mail = 1 Job)"]
-    M2 --> XP["XING Newsletter Parser (1 Mail = N Jobs)"]
 
-    LP --> ID["URL-Kanonisierung, Feld-Kappung & source_message_id"]
+    MP --> ID["URL-Kanonisierung, Feld-Kappung & source_message_id"]
     GP --> ID
     XP --> ID
 
@@ -256,6 +258,6 @@ Bestehende Typen (`MailProvider`, `MailType`, `NewsletterProvider`, `NEWSLETTER_
 
 ---
 
-## 7. Abnahme- & Testkriterien (Phasen 4.5 – 4.7)
+## 7. Abnahme- & Testkriterien (Phasen 4.5 – 4.7 & `AP-13`)
 
-Die detaillierte Testmatrix ist in [testing-and-qa.md](testing-and-qa.md) festgelegt. Alle Unit-, CLI- und UI-Tests für `AP-6`, `AP-7` und `AP-8` laufen ohne Live-Gmail-Zugriff und sind im Gesamtlauf (`118 Tests`) grün.
+Die detaillierte Testmatrix ist in [testing-and-qa.md](testing-and-qa.md) festgelegt. Alle Unit-, CLI- und UI-Tests für `AP-6`, `AP-7`, `AP-8` und `AP-13` laufen ohne Live-Gmail-Zugriff und sind im Gesamtlauf (**157 Tests**) grün.
