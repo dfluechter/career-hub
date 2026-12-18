@@ -51,7 +51,7 @@ STEPSTONE_JOB_URL_PATTERN: Final[re.Pattern[str]] = re.compile(
 )
 
 STEPSTONE_OFFER_ID_PATTERN: Final[re.Pattern[str]] = re.compile(
-    r"(?:^|/job/|-)(\d{5,})(?:-inline\.html|\.html|/)?$",
+    r"(?:^|(?:^|/)job/|-)(\d{5,})(?:-inline\.html|\.html|/)?$",
     re.IGNORECASE,
 )
 
