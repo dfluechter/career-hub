@@ -1,8 +1,8 @@
 # 🗺️ Roadmap, Arbeitspakete & Release-Plan – Career Hub
 
 > **Dokumenttyp:** Verbindlicher Umsetzungs- und Meilensteinplan
-> **Aktueller Stand:** `AP-1` bis `AP-12` Code & Tests umgesetzt (**144 Tests** bestanden)
-> **Nächstes Ziel:** Abschluss **`v0.2.0`** (`AP-13`: weitere verifizierte Provider & lokaler Zeitplan) sowie ggf. Live-Import-Abnahme für **`v0.1.0`**
+> **Aktueller Stand:** `AP-1` bis `AP-13` Code & Tests umgesetzt (**157 Tests** bestanden — **`v0.2.0` vollständig umgesetzt**)
+> **Nächstes Ziel:** Optionale Live-Import-Abnahme & lokale Aktivierung des Windows-Zeitplans (`.\scripts\register_gmail_import_task.ps1`)
 
 ---
 
@@ -21,7 +21,7 @@
 | **Hardening (`AP-9`)** | **`.env`-Settings (`SECRET_KEY`, `DEBUG`, `ALLOWED_HOSTS`), `de-de`/`Europe/Berlin` & Altlasten-Bereinigung** | ✅ Abgeschlossen |
 | **`AP-10` & `AP-11`** | **Bewerbungs-Bearbeitung in der Web-UI, Zertifikats-Zuordnung (M2M), Filter & Löschen** | ✅ Abgeschlossen |
 | **`AP-12`** | **Manuelles `JobOffer`-CRUD (`/jobs/new/`, `/jobs/<pk>/edit/`) & Archivieren (`JobStatus.ARCHIVED`)** | ✅ Abgeschlossen |
-| `v0.2.0` (`AP-13`) | Weitere verifizierte Provider & lokaler Zeitplan | 📋 Geplant |
+| **`AP-13`** | **Weitere verifizierte Newsletter-Provider (`linkedin`, `stepstone`, `indeed`), Multi-Job-Parser, `--non-interactive` & lokaler Windows-Zeitplan** | ✅ Abgeschlossen |
 
 ---
 
@@ -102,4 +102,4 @@ Release `v0.1.0` gilt erst als abgenommen, wenn **alle** folgenden Punkte erfül
 | `AP-10` | **Bewerbungs-Bearbeitung in der Web-UI** ✅ | View/Form `/applications/<pk>/edit/` für `cv`, `cover_letter`, `status`, `notes`, `submitted_at` (inkl. Auto-Zeitstempel bei `Beworben`, Erhalt inaktiver Alt-Zuordnungen, `next`-Rücksprung); Filter (`q`, `status`) & Löschen (`POST /applications/<pk>/delete/`) in `/applications/`; Edit-Buttons in `application_list.html` und `job_detail.html` (`FR-APP-04`). | `v0.1.0` |
 | `AP-11` | **Zertifikate an Bewerbungen** ✅ | M2M-Feld `Application.certificates` + Migration (`0003`) + Admin `filter_horizontal`; nach Kategorie gruppierte Checkbox-Auswahl im Bewerbungsformular und Anzeige/PDF-Download in `/applications/` (`FR-APP-05`). | `AP-10` |
 | `AP-12` | **Manuelles JobOffer-CRUD in der Web-UI** ✅ | Views/Formulare `/jobs/new/` und `/jobs/<pk>/edit/` (inkl. `manual:<uuid>`-ID, optionalem `source_mailbox`, Schutz technischer Import-Felder) sowie `JobStatus.ARCHIVED` + `POST /jobs/<pk>/archive/` (`FR-JOB-06`). | `v0.1.0` |
-| `AP-13` | **Weitere Newsletter-Anbieter & lokaler Zeitplan** | Freischaltung von LinkedIn-Newsletter, Jobware oder Indeed in `NEWSLETTER_PROVIDERS` nach Echtmail-Verifizierung (`ADR-010`) + optionales PowerShell-/Task-Scheduler-Skript für periodisches `import_gmail_jobs`. | `v0.1.0` |
+| `AP-13` | **Weitere Newsletter-Anbieter & lokaler Zeitplan** ✅ | Freischaltung der verifizierten WEB.DE-Weiterleitungs-Anbieter `linkedin` (`jobalerts-noreply@linkedin.com`), `stepstone` (`info@email.stepstone.de`) und `indeed` (`no-reply@indeed.com`) inkl. Label-only-Query, StepStone-/Indeed-Multi-Job-Parser, UI-Dropdown, `--non-interactive`-CLI-Flag sowie PowerShell-Skripten (`scripts/run_gmail_import.ps1`, `scripts/register_gmail_import_task.ps1`) und `logs/` in `.gitignore`. | `v0.1.0` |

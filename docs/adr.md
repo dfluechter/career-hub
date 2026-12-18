@@ -146,7 +146,7 @@
 - **Kontext:** Zukünftig könnten weitere Jobportale (LinkedIn-Newsletter, Jobware, Indeed) hinzukommen, ohne die Import-Pipeline jedes Mal umzubauen.
 - **Entscheidung:** Newsletter-Anbieter werden zentral als unveränderliche `NewsletterProvider`-Objekte in `mail_import/providers/config.py` registriert. Jeder Anbieter gehört exakt einem `MailProvider` (`gmail` oder `webde`) und wird erst aktiviert, wenn Absender und gewünschter Provider anhand einer echten E-Mail bestätigt sind.
 - **Begründung:** Typsichere, testbare Konfiguration ohne Wildwuchs in Parsern oder Queries.
-- **Konsequenzen:** In `v0.1.0` ist ausschließlich `xing` (`jobs@mail.xing.com`, `MailProvider.GMAIL`, `CareerHub/Newsletter/XING`) aktiv; `linkedin`, `jobware` und `indeed` bleiben auskommentiert bis zur Verifizierung (`AP-13`).
+- **Konsequenzen:** In `v0.1.0` war ausschließlich `xing` (`jobs@mail.xing.com`, `MailProvider.GMAIL`, `CareerHub/Newsletter/XING`) aktiv. Im Rahmen von `AP-13` (`v0.2.0`) wurden zusätzlich die anhand echter E-Mails verifizierten WEB.DE-Weiterleitungs-Anbieter `linkedin` (`jobalerts-noreply@linkedin.com`, `CareerHub/Newsletter/LinkedIn`), `stepstone` (`info@email.stepstone.de`, `CareerHub/Newsletter/StepStone`) und `indeed` (`no-reply@indeed.com`, `CareerHub/Newsletter/Indeed`) mit `MailProvider.WEBDE` freigeschaltet; ihre Gmail-Query nutzt ausschließlich `label:<gmail_label>` (ohne striktes äußeres `from:<sender>`). `jobware` bleibt bis zur Echtmail-Verifizierung auskommentiert.
 
 ---
 

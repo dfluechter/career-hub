@@ -31,6 +31,7 @@ Folgende Pfade enthalten lokale Zugangsdaten, Nutzerdateien oder Runtime-Daten u
 - `.env` und `.env.*` (Ausnahme: `.env.example`)
 - `.secrets/` (`gmail-credentials.json`, `gmail-token.json`)
 - `media/` (hochgeladene Lebensläufe, Anschreiben, Zertifikate)
+- `logs/` (lokale Import-Zeitplan-Logs wie `logs/gmail-import.log`)
 - `db.sqlite3`
 
 ### 2.2 Gmail OAuth 2.0 Read-Only-Prozess
@@ -48,8 +49,11 @@ Folgende Pfade enthalten lokale Zugangsdaten, Nutzerdateien oder Runtime-Daten u
 
 | Regel | Gmail-Suchkriterium | Aktion |
 |---|---|---|
-| XING-Newsletter | `from:jobs@mail.xing.com` | Label `CareerHub/Newsletter/XING` anwenden |
-| Einzelstellen / WEB.DE-Weiterleitungen | Manuelle Auswahl / Weiterleitung an Googlemail | Label `CareerHub/Jobs` zuweisen |
+| XING-Newsletter (direkt) | `from:jobs@mail.xing.com` | Label `CareerHub/Newsletter/XING` anwenden |
+| LinkedIn-Newsletter (WEB.DE-Weiterleitung) | Weiterleitung mit `jobalerts-noreply@linkedin.com` | Label `CareerHub/Newsletter/LinkedIn` anwenden |
+| StepStone-Newsletter (WEB.DE-Weiterleitung) | Weiterleitung mit `info@email.stepstone.de` | Label `CareerHub/Newsletter/StepStone` anwenden |
+| Indeed-Newsletter (WEB.DE-Weiterleitung) | Weiterleitung mit `no-reply@indeed.com` | Label `CareerHub/Newsletter/Indeed` anwenden |
+| Einzelstellen / sonstige WEB.DE-Weiterleitungen | Manuelle Auswahl / Weiterleitung an Googlemail | Label `CareerHub/Jobs` zuweisen |
 
 ---
 
@@ -127,13 +131,30 @@ uv run python manage.py createsuperuser
 ### 4.3 Gmail-Import im Betrieb
 
 - **Über Web-UI (ab `AP-8`):** Auf `http://127.0.0.1:8000/jobs/` auf **„Gmail-Import starten“** klicken.
-- **Über CLI (ab `AP-8`):**
+- **Über CLI (ab `AP-8` / `AP-13`):**
   ```powershell
   uv run python manage.py import_gmail_jobs
   uv run python manage.py import_gmail_jobs --max-results 50
   uv run python manage.py import_gmail_jobs --provider xing
+  uv run python manage.py import_gmail_jobs --provider stepstone
   uv run python manage.py import_gmail_jobs --jobs-only
+  uv run python manage.py import_gmail_jobs --non-interactive
   ```
+- **Lokaler Windows-Zeitplan (`AP-13`, optional):**
+  - Direkter Probelauf über den Runner (schreibt rotierendes Zeitstempel-Log nach `logs/gmail-import.log`):
+    ```powershell
+    .\scripts\run_gmail_import.ps1
+    ```
+  - Geplante Aufgabe im Windows Task Scheduler registrieren (Standard: alle 2 Stunden, `MaxResults=25`, ohne sichtbares Fenster):
+    ```powershell
+    .\scripts\register_gmail_import_task.ps1
+    .\scripts\register_gmail_import_task.ps1 -IntervalHours 4 -MaxResults 50
+    ```
+  - Geplante Aufgabe wieder entfernen:
+    ```powershell
+    .\scripts\register_gmail_import_task.ps1 -Unregister
+    ```
+  - *Hinweis:* Vor der Aktivierung des Zeitplans muss ein gültiges lokales OAuth-Token (`.secrets/gmail-token.json`) vorliegen; bei widerrufenem/abgelaufenem Token bricht `--non-interactive` sauber mit Exit-Code `!= 0` im Log ab.
 
 ---
 

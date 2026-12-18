@@ -1,8 +1,8 @@
 # 📬 Technische Spezifikation: Mail-Import-Pipeline (Phase 4.5 – 4.7)
 
-> **Status:** Umgesetzt (`AP-6`, `AP-7`, `AP-8` — `v0.1.0`)
-> **Zielversion:** `v0.1.0`
-> **Betroffene App:** `mail_import` (Integration mit `jobs.models.JobOffer` und UI-Trigger in `jobs`)
+> **Status:** Umgesetzt (`AP-6`, `AP-7`, `AP-8` in `v0.1.0`; `AP-13` in `v0.2.0`)
+> **Zielversion:** `v0.1.0` & `v0.2.0`
+> **Betroffene App:** `mail_import` (Integration mit `jobs.models.JobOffer`, UI-Trigger in `jobs` und lokale Windows-Zeitplan-Skripte in `scripts/`)
 > **Verknüpfte ADRs:** [ADR-002](adr.md#adr-002), [ADR-003](adr.md#adr-003), [ADR-004](adr.md#adr-004), [ADR-005](adr.md#adr-005), [ADR-006](adr.md#adr-006), [ADR-010](adr.md#adr-010)
 
 ---
@@ -86,7 +86,8 @@ Bestehende Typen (`MailProvider`, `MailType`, `NewsletterProvider`, `NEWSLETTER_
     - `provider_key` angegeben und `jobs_only=True` → `ValueError` (bzw. im CLI `CommandError`).
     - `provider_key` angegeben → genau die Route des aktiven `NewsletterProvider` (`mail_type=MailType.NEWSLETTER`, `default_source=provider.key`).
     - `jobs_only=True` → nur `(get_jobs_gmail_route(),)`.
-    - Standard (`provider_key=None, jobs_only=False`) → `(get_jobs_gmail_route(),)` gefolgt von allen aktiven Gmail-`NewsletterProvider`-Routen (`get_newsletter_providers_for_mail_provider(MailProvider.GMAIL)`).
+    - Standard (`provider_key=None, jobs_only=False`) → `(get_jobs_gmail_route(),)` gefolgt von allen aktiven Gmail-gerouteten `NewsletterProvider`-Routen (`get_gmail_routed_newsletter_providers()`, sowohl direktes `MailProvider.GMAIL` als auch über Gmail-Labels abgerufene `MailProvider.WEBDE`-Weiterleitungen).
+  - **Query-Regel (`AP-13`):** Für `MailProvider.GMAIL` erzeugt `provider.gmail_query` weiterhin `label:<gmail_label> from:<sender>`; für `MailProvider.WEBDE`-Weiterleitungen (z. B. `linkedin`, `stepstone`, `indeed`) wird `label:<gmail_label>` ohne striktes äußeres `from:<sender>` erzeugt, da der äußere `From:`-Header die eigene `@web.de`-Adresse enthält.
 
 ### 4.2 Verbesserung `mail_import/providers/gmail.py`
 
@@ -103,8 +104,10 @@ Bestehende Typen (`MailProvider`, `MailType`, `NewsletterProvider`, `NEWSLETTER_
    - Wird keine `@web.de`-Adresse gefunden: Auslesen des Gmail-Empfängers aus `Delivered-To`, danach `To` (erste gültige E-Mail-Adresse via `email.utils.getaddresses`), danach `default_mailbox`.
    - Ergebnis ist immer eine normalisierte E-Mail-Adresse (wenn weder Header noch `default_mailbox` vorhanden sind, `ValueError`).
 2. **`detect_job_source(message: EmailMessage, body: str, html_body: str = "", default_source: str = "email") -> str`:**
-   - Erkennt `"linkedin"`, wenn Links/Text auf `linkedin.com/jobs` oder `linkedin.com/comm/jobs` verweisen oder `From`/Weiterleitungs-Absender `linkedin.com` enthält.
+   - Erkennt `"linkedin"`, wenn `default_source == "linkedin"`, Links/Text auf `linkedin.com/jobs` oder `linkedin.com/comm/jobs` verweisen oder `From`/Weiterleitungs-Absender `linkedin.com` bzw. `jobalerts-noreply@linkedin.com` enthält.
    - Erkennt `"xing"`, wenn `default_source == "xing"`, `From`/Weiterleitungs-Absender `xing.com` enthält oder Links/Text auf `xing.com/jobs` verweisen.
+   - Erkennt `"stepstone"`, wenn `default_source == "stepstone"`, StepStone-Joblinks vorkommen oder Absender/Weiterleitungs-Body `stepstone.de` bzw. `info@email.stepstone.de` enthält (`AP-13`).
+   - Erkennt `"indeed"`, wenn `default_source == "indeed"`, Indeed-Joblinks vorkommen oder Absender/Weiterleitungs-Body `indeed.com`/`indeed.de` bzw. `no-reply@indeed.com` enthält (`AP-13`).
    - Fallback: `default_source` (Standard `"email"`).
 
 ---
@@ -151,6 +154,17 @@ Bestehende Typen (`MailProvider`, `MailType`, `NewsletterProvider`, `NEWSLETTER_
   - Extrahierter Pfad-Slug (z. B. `muenchen-python-developer-123456` → `"xing:<slug>"`), kleingeschrieben.
   - Überschreitet `"xing:<slug>"` 255 Zeichen (oder ist kein eindeutiger Slug ermittelbar), wird deterministisch `f"xing:{hashlib.sha256(canonical_url.encode('utf-8')).hexdigest()[:32]}"` verwendet.
 - **`source`:** `"xing"`.
+
+### 5.3a StepStone & Indeed Multi-Job-Parser (`AP-13`)
+
+- **StepStone (`extract_stepstone_jobs`):**
+  - Aktivierte WEB.DE-Weiterleitungs-Route `CareerHub/Newsletter/StepStone` (bestätigter Absender `info@email.stepstone.de`, `parser="stepstone"`), zusätzlich automatische Erkennung in `CareerHub/Jobs`.
+  - Zweistufige HTML-Anker- und Plaintext-Extraktion für `/stellenangebote--<slug>-<id>-inline.html`, `/job/<id>` und `offerid=<id>` (bereinigte URL ohne Tracking-Parameter, deterministische ID `stepstone:<id>` bzw. `stepstone:<sha256-32>`, `source="stepstone"`).
+- **Indeed (`extract_indeed_jobs`):**
+  - Aktivierte WEB.DE-Weiterleitungs-Route `CareerHub/Newsletter/Indeed` (bestätigter Absender `no-reply@indeed.com`, `parser="indeed"`), zusätzlich automatische Erkennung in `CareerHub/Jobs`.
+  - Zweistufige HTML-Anker- und Plaintext-Extraktion für `viewjob`, `rc/clk`, `pagead/clk` mit `jk=<id>` (kanonische URL `https://de.indeed.com/viewjob?jk=<jk>`, deterministische ID `indeed:<jk>`, `source="indeed"`).
+- **LinkedIn-Newsletter (`AP-13`):**
+  - Zusätzlich als eigene WEB.DE-Weiterleitungs-Route `CareerHub/Newsletter/LinkedIn` (bestätigter Absender `jobalerts-noreply@linkedin.com`, `parser="linkedin"`) freigeschaltet.
 
 ### 5.4 Einzelmail-Fallback & Feldlängen-Schutz
 
@@ -219,6 +233,7 @@ Bestehende Typen (`MailProvider`, `MailType`, `NewsletterProvider`, `NEWSLETTER_
   - `--provider <key>`: Importiert nur diesen aktiven `NewsletterProvider` (z. B. `xing`; unbekannter/deaktivierter Key → `CommandError`).
   - `--jobs-only`: Importiert ausschließlich die Route `CareerHub/Jobs`.
   - `--mailbox <email>`: Optionaler Fallback für `source_mailbox`, falls weder Weiterleitungs- noch Empfänger-Header ermittelt werden können.
+  - `--non-interactive` (`AP-13`): Deaktiviert den Browser-Consent-Flow (`interactive=False`) für unbeaufsichtigte Läufe im Windows Task Scheduler; bricht bei fehlendem oder abgelaufenem OAuth-Token sofort mit `CommandError` (Exit-Code `!= 0`) ab.
 - **Validierung:** Gleichzeitige Angabe von `--provider` und `--jobs-only` wird mit `CommandError` abgelehnt.
 - **Ausgabe & Exit-Code:**
   - Gibt strukturierte Zusammenfassung aus (`Verarbeitete Mails`, `Erkannte Stellen`, `Neu erstellt`, `Duplikate übersprungen`, `Fehlerhafte Mails`).
